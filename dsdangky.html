@@ -1,0 +1,535 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="format-detection" content="telephone=no">
+  <title>Danh sách đăng ký - PICKLEBALL 100+ CHAMPIONSHIP</title>
+  <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;600;700;800&display=swap" rel="stylesheet">
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <style>
+    :root {
+      --primary-blue: #0056b3;
+      --light-blue: #e3f2fd;
+      --accent-green: #28a745;
+      --zalo-blue: #0068FF;
+      --error-red: #dc3545;
+      --white: #ffffff;
+      --gray-bg: #f4f7f6;
+      --text-dark: #333333;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+    html, body { width: 100%; overflow-x: hidden; }
+    body {
+      font-family: 'Montserrat', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+      background-color: var(--gray-bg);
+      color: var(--text-dark);
+      line-height: 1.6;
+      padding: 10px;
+      padding-bottom: 30px;
+      -webkit-font-smoothing: antialiased;
+    }
+    .container {
+      width: 100%;
+      max-width: 480px;
+      margin: 0 auto;
+      background: var(--white);
+      border-radius: 16px;
+      box-shadow: 0 8px 24px rgba(0, 86, 179, 0.1);
+      overflow: hidden;
+      border-top: 6px solid var(--primary-blue);
+    }
+    .header {
+      background: linear-gradient(135deg, var(--primary-blue), #007bff);
+      color: var(--white);
+      padding: 20px 16px;
+      text-align: center;
+    }
+    .header h1 {
+      font-size: 18px;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+      margin-bottom: 4px;
+    }
+    .header p {
+      font-size: 13px;
+      font-weight: 600;
+      background: rgba(255,255,255,0.2);
+      display: inline-block;
+      padding: 4px 12px;
+      border-radius: 20px;
+    }
+    
+    /* Search Bar */
+    .search-container {
+      padding: 16px;
+      background: var(--white);
+      border-bottom: 1px solid #e9ecef;
+      position: sticky;
+      top: 0;
+      z-index: 10;
+    }
+    .search-box {
+      position: relative;
+      width: 100%;
+    }
+    .search-box input {
+      width: 100%;
+      padding: 12px 12px 12px 40px;
+      border: 2px solid #d1d9e6;
+      border-radius: 10px;
+      font-size: 15px;
+      font-family: 'Montserrat', sans-serif;
+      transition: border-color 0.3s;
+    }
+    .search-box input:focus {
+      outline: none;
+      border-color: var(--primary-blue);
+    }
+    .search-icon {
+      position: absolute;
+      left: 12px;
+      top: 50%;
+      transform: translateY(-50%);
+      font-size: 16px;
+      color: #888;
+    }
+
+    /* Stats */
+    .stats-bar {
+      padding: 10px 16px;
+      background: var(--light-blue);
+      color: var(--primary-blue);
+      font-size: 13px;
+      font-weight: 700;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    /* List Container */
+    .list-container {
+      padding: 16px;
+      min-height: 200px;
+    }
+
+    /* Team Card */
+    .team-card {
+      background: var(--white);
+      border: 1px solid #e9ecef;
+      border-radius: 12px;
+      padding: 16px;
+      margin-bottom: 16px;
+      border-left: 5px solid var(--accent-green);
+      box-shadow: 0 4px 12px rgba(0,0,0,0.03);
+      animation: fadeIn 0.4s ease;
+      transition: transform 0.2s;
+    }
+    .team-card:active {
+      transform: scale(0.98);
+    }
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(10px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    .card-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 12px;
+      padding-bottom: 10px;
+      border-bottom: 1px dashed #d1d9e6;
+    }
+    .team-id {
+      font-size: 12px;
+      font-weight: 700;
+      color: #888;
+      text-transform: uppercase;
+    }
+    .age-badge {
+      background: var(--primary-blue);
+      color: white;
+      font-size: 12px;
+      font-weight: 800;
+      padding: 4px 10px;
+      border-radius: 20px;
+      display: flex;
+      align-items: center;
+      gap: 4px;
+    }
+    .age-badge.warning {
+      background: var(--error-red);
+    }
+
+    .player-row {
+      display: flex;
+      align-items: flex-start;
+      gap: 10px;
+      margin-bottom: 10px;
+      font-size: 14px;
+    }
+    .player-icon {
+      font-size: 16px;
+      margin-top: 2px;
+    }
+    .player-info {
+      flex: 1;
+    }
+    .player-name {
+      font-weight: 700;
+      color: var(--text-dark);
+      text-transform: uppercase;
+    }
+    .player-detail {
+      font-size: 12px;
+      color: #666;
+      margin-top: 2px;
+    }
+    .gender-tag {
+      display: inline-block;
+      padding: 2px 6px;
+      border-radius: 4px;
+      font-size: 11px;
+      font-weight: 700;
+      margin-left: 6px;
+    }
+    .gender-tag.nam { background: #e3f2fd; color: #0056b3; }
+    .gender-tag.nu { background: #fce4ec; color: #c2185b; }
+
+    .card-footer {
+      margin-top: 12px;
+      padding-top: 10px;
+      border-top: 1px solid #f0f0f0;
+      font-size: 12px;
+      color: #666;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    /* Loading & Empty States */
+    .loading-state, .empty-state {
+      text-align: center;
+      padding: 40px 20px;
+      color: #888;
+    }
+    .spinner {
+      width: 40px;
+      height: 40px;
+      border: 4px solid var(--light-blue);
+      border-top: 4px solid var(--primary-blue);
+      border-radius: 50%;
+      animation: spin 1s linear infinite;
+      margin: 0 auto 16px;
+    }
+    @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
+
+    /* Load More Button */
+    .btn-load-more {
+      width: calc(100% - 32px);
+      margin: 0 16px 20px;
+      padding: 14px;
+      background: var(--white);
+      color: var(--primary-blue);
+      border: 2px solid var(--primary-blue);
+      border-radius: 10px;
+      font-size: 15px;
+      font-weight: 700;
+      cursor: pointer;
+      transition: all 0.2s;
+      display: none; /* Hidden by default */
+    }
+    .btn-load-more:active {
+      background: var(--light-blue);
+      transform: scale(0.98);
+    }
+    .btn-load-more:disabled {
+      opacity: 0.6;
+      cursor: not-allowed;
+    }
+
+    /* Back Button */
+    .btn-back {
+      display: block;
+      width: calc(100% - 32px);
+      margin: 0 16px 20px;
+      padding: 14px;
+      background: var(--gray-bg);
+      color: var(--text-dark);
+      border: none;
+      border-radius: 10px;
+      font-size: 15px;
+      font-weight: 700;
+      text-align: center;
+      text-decoration: none;
+      transition: all 0.2s;
+    }
+    .btn-back:active { transform: scale(0.98); }
+
+    .footer {
+      text-align: center;
+      padding: 20px 16px;
+      background: #e9ecef;
+      color: #6c757d;
+      font-size: 13px;
+      font-weight: 700;
+    }
+    .footer a { color: var(--primary-blue); text-decoration: none; }
+  </style>
+</head>
+<body>
+
+<div class="container">
+  <div class="header">
+    <h1>Danh sách đăng ký</h1>
+    <p>PICKLEBALL 100+ CHAMPIONSHIP 2026</p>
+  </div>
+
+  <div class="search-container">
+    <div class="search-box">
+      <span class="search-icon">🔍</span>
+      <input type="text" id="searchInput" placeholder="Tìm theo tên hoặc SĐT...">
+    </div>
+  </div>
+
+  <div class="stats-bar">
+    <span id="totalTeamsText">Đang tải dữ liệu...</span>
+    <span>🏆 2026</span>
+  </div>
+
+  <div class="list-container" id="listContainer">
+    <div class="loading-state" id="loadingState">
+      <div class="spinner"></div>
+      <p>Đang kết nối dữ liệu...</p>
+    </div>
+    <div class="empty-state" id="emptyState" style="display: none;">
+      <p style="font-size: 40px; margin-bottom: 10px;">📭</p>
+      <p>Chưa có đội nào đăng ký hoặc không tìm thấy kết quả.</p>
+    </div>
+  </div>
+
+  <button class="btn-load-more" id="loadMoreBtn" onclick="loadMore()">Xem thêm danh sách</button>
+  
+  <a href="index.html" class="btn-back">← Quay lại trang Đăng ký</a>
+
+  <div class="footer">
+    <a href="https://www.facebook.com/RITA.LamDong" target="_blank" rel="noopener">LY DUNG RITA</a>
+  </div>
+</div>
+
+<script>
+  'use strict';
+  
+  // ==========================================
+  // CẤU HÌNH SUPABASE (Giữ nguyên từ code gốc)
+  // ==========================================
+  const SUPABASE_URL = 'https://mvefkcaqvjflrgmaybev.supabase.co';
+  const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im12ZWZrY2FxdmpmbHJnbWF5YmV2Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODY2MDAzOTksImV4cCI6MjEwMjE3NjM5OX0.vCY4_JlSBqi6QRh7DYWAe42Ot-pChKaVSHn7DY2C34Q';
+  
+  const supabase = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+  const CURRENT_YEAR = 2026;
+
+  // ==========================================
+  // STATE MANAGEMENT
+  // ==========================================
+  let currentPage = 0;
+  const pageSize = 15; // Số lượng bản ghi mỗi lần tải
+  let isLoading = false;
+  let hasMore = true;
+  let searchQuery = '';
+  let totalRecords = 0;
+
+  // ==========================================
+  // KHỞI TẠO
+  // ==========================================
+  document.addEventListener('DOMContentLoaded', () => {
+    fetchData(true);
+    setupSearch();
+  });
+
+  // ==========================================
+  // TÌM KIẾM VỚI DEBOUNCE
+  // ==========================================
+  function setupSearch() {
+    const searchInput = document.getElementById('searchInput');
+    let timeoutId;
+    
+    searchInput.addEventListener('input', (e) => {
+      clearTimeout(timeoutId);
+      timeoutId = setTimeout(() => {
+        searchQuery = e.target.value.trim();
+        fetchData(true); // Reset và tải lại khi tìm kiếm
+      }, 500); // Đợi 500ms sau khi ngưng gõ mới tìm
+    });
+  }
+
+  // ==========================================
+  // FETCH DATA TỪ SUPABASE
+  // ==========================================
+  async function fetchData(reset = false) {
+    if (isLoading) return;
+    isLoading = true;
+
+    if (reset) {
+      currentPage = 0;
+      hasMore = true;
+      document.getElementById('listContainer').innerHTML = `
+        <div class="loading-state" id="loadingState">
+          <div class="spinner"></div>
+          <p>Đang tìm kiếm...</p>
+        </div>
+      `;
+      document.getElementById('emptyState').style.display = 'none';
+      document.getElementById('loadMoreBtn').style.display = 'none';
+    } else {
+      document.getElementById('loadMoreBtn').disabled = true;
+      document.getElementById('loadMoreBtn').textContent = 'Đang tải...';
+    }
+
+    try {
+      let query = supabase.from('registrations').select('*', { count: 'exact' });
+
+      // Xử lý tìm kiếm
+      if (searchQuery) {
+        query = query.or(`name1.ilike.%${searchQuery}%,name2.ilike.%${searchQuery}%,phone1.ilike.%${searchQuery}%,phone2.ilike.%${searchQuery}%`);
+      }
+
+      // Phân trang và sắp xếp (mới nhất lên trước)
+      const from = currentPage * pageSize;
+      const to = from + pageSize - 1;
+      
+      // Giả sử bảng có cột 'id' hoặc 'created_at'. Ưu tiên 'created_at' nếu có, không thì dùng 'id'
+      const { data, error, count } = await query
+        .order('id', { ascending: false }) 
+        .range(from, to);
+
+      if (error) throw error;
+
+      totalRecords = count || 0;
+      updateStats();
+
+      if (reset) {
+        document.getElementById('listContainer').innerHTML = '';
+      }
+
+      if (data && data.length > 0) {
+        renderCards(data);
+        hasMore = data.length === pageSize;
+      } else {
+        if (reset) {
+          document.getElementById('emptyState').style.display = 'block';
+        }
+        hasMore = false;
+      }
+
+      // Hiển thị/ẩn nút Load More
+      const loadMoreBtn = document.getElementById('loadMoreBtn');
+      if (hasMore) {
+        loadMoreBtn.style.display = 'block';
+        loadMoreBtn.disabled = false;
+        loadMoreBtn.textContent = 'Xem thêm danh sách';
+      } else {
+        loadMoreBtn.style.display = 'none';
+      }
+
+    } catch (error) {
+      console.error('Lỗi khi tải dữ liệu:', error);
+      if (reset) {
+        document.getElementById('listContainer').innerHTML = `
+          <div class="empty-state">
+            <p style="font-size: 40px; margin-bottom: 10px;">⚠️</p>
+            <p>Không thể kết nối cơ sở dữ liệu.<br>Vui lòng kiểm tra lại kết nối mạng.</p>
+          </div>
+        `;
+      }
+    } finally {
+      isLoading = false;
+    }
+  }
+
+  function loadMore() {
+    if (hasMore && !isLoading) {
+      currentPage++;
+      fetchData(false);
+    }
+  }
+
+  function updateStats() {
+    const text = searchQuery 
+      ? `Tìm thấy: ${totalRecords} kết quả` 
+      : `Tổng số đội đã đăng ký: ${totalRecords}`;
+    document.getElementById('totalTeamsText').textContent = text;
+  }
+
+  // ==========================================
+  // RENDER GIAO DIỆN
+  // ==========================================
+  function renderCards(data) {
+    const container = document.getElementById('listContainer');
+    
+    data.forEach((item, index) => {
+      const age1 = CURRENT_YEAR - parseInt(item.yob1 || CURRENT_YEAR);
+      const age2 = CURRENT_YEAR - parseInt(item.yob2 || CURRENT_YEAR);
+      const totalAge = parseInt(item.total_age || (age1 + age2));
+      
+      // Mask số điện thoại để bảo mật (VD: 0912***678)
+      const maskPhone = (phone) => {
+        if (!phone || phone.length < 10) return phone;
+        return phone.replace(/(\d{4})\d{3}(\d{3})/, '$1***$2');
+      };
+
+      const card = document.createElement('div');
+      card.className = 'team-card';
+      card.innerHTML = `
+        <div class="card-header">
+          <span class="team-id">Đội #${totalRecords - (currentPage * pageSize) - index}</span>
+          <span class="age-badge ${totalAge < 90 ? 'warning' : ''}">
+            👑 Tổng tuổi: ${totalAge}
+          </span>
+        </div>
+        
+        <div class="player-row">
+          <span class="player-icon">🎾</span>
+          <div class="player-info">
+            <div class="player-name">
+              ${escapeHtml(item.name1)} 
+              <span class="gender-tag ${item.gender1 === 'Nam' ? 'nam' : 'nu'}">${item.gender1}</span>
+            </div>
+            <div class="player-detail">Năm sinh: ${item.yob1} (${age1} tuổi)</div>
+          </div>
+        </div>
+
+        <div class="player-row">
+          <span class="player-icon">🎾</span>
+          <div class="player-info">
+            <div class="player-name">
+              ${escapeHtml(item.name2)} 
+              <span class="gender-tag ${item.gender2 === 'Nam' ? 'nam' : 'nu'}">${item.gender2}</span>
+            </div>
+            <div class="player-detail">Năm sinh: ${item.yob2} (${age2} tuổi)</div>
+          </div>
+        </div>
+
+        <div class="card-footer">
+          <span>📞</span>
+          <span>Liên hệ: ${maskPhone(item.phone1)} hoặc ${maskPhone(item.phone2)}</span>
+        </div>
+      `;
+      container.appendChild(card);
+    });
+  }
+
+  function escapeHtml(text) {
+    if (!text) return '';
+    const div = document.createElement('div');
+    div.appendChild(document.createTextNode(text));
+    return div.innerHTML;
+  }
+</script>
+
+</body>
+</html>
