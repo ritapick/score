@@ -5,7 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
   <title>Đăng ký giải PICKLEBALL 100+ CHAMPIONSHIP</title>
   <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;600;700;800&display=swap" rel="stylesheet">
-  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <!-- FIX LỖI #1: defer để Supabase load SAU khi DOM ready, không chặn script chính -->
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2" defer></script>
   <style>
     :root {
       --primary-blue: #0056b3;
@@ -24,7 +25,6 @@
       color: #333;
       line-height: 1.6;
       padding: 10px;
-      padding-bottom: 0;
     }
     .container {
       width: 100%;
@@ -46,7 +46,6 @@
       font-size: 20px;
       font-weight: 800;
       text-transform: uppercase;
-      letter-spacing: 0.5px;
       margin-bottom: 8px;
       line-height: 1.3;
     }
@@ -57,19 +56,15 @@
       display: inline-block;
       padding: 5px 14px;
       border-radius: 20px;
-      margin-top: 5px;
     }
     .header-image {
       width: 100%;
-      max-width: 100%;
       height: auto;
       display: block;
       margin-top: 15px;
       border-radius: 10px;
-      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.2);
     }
     .form-body { padding: 20px 16px; }
-    
     .btn-lookup {
       width: 100%;
       padding: 14px;
@@ -81,13 +76,8 @@
       font-weight: 700;
       cursor: pointer;
       margin-bottom: 12px;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      gap: 8px;
       font-family: 'Montserrat', sans-serif;
     }
-
     .visitor-status {
       text-align: center;
       color: #888;
@@ -99,7 +89,6 @@
       border-radius: 6px;
       border: 1px solid #e9ecef;
     }
-
     .player-section {
       background: var(--light-blue);
       border-radius: 12px;
@@ -144,12 +133,7 @@
       outline: none;
       border-color: var(--primary-blue);
     }
-    
-    .gender-group {
-      display: flex;
-      gap: 12px;
-      margin-top: 5px;
-    }
+    .gender-group { display: flex; gap: 12px; margin-top: 5px; }
     .gender-label {
       flex: 1;
       display: flex;
@@ -178,16 +162,23 @@
       color: var(--white);
       border-color: var(--primary-blue);
     }
-    .gender-label.active input[type="radio"] {
-      accent-color: var(--white);
-    }
-
+    .gender-label.active input[type="radio"] { accent-color: var(--white); }
     .error-text {
       color: var(--error-red);
       font-size: 11px;
       margin-top: 4px;
       display: none;
       font-weight: 600;
+    }
+    .warning-text {
+      color: #856404;
+      background: #fff3cd;
+      font-size: 11px;
+      margin-top: 4px;
+      display: none;
+      font-weight: 600;
+      padding: 6px 8px;
+      border-radius: 6px;
     }
     .summary-box {
       background: #f8f9fa;
@@ -197,16 +188,8 @@
       text-align: center;
       margin: 20px 0;
     }
-    .summary-box .age-display {
-      font-size: 32px;
-      font-weight: 800;
-      color: var(--primary-blue);
-    }
-    .summary-box .age-label {
-      font-size: 12px;
-      color: #666;
-      margin-bottom: 4px;
-    }
+    .summary-box .age-display { font-size: 32px; font-weight: 800; color: var(--primary-blue); }
+    .summary-box .age-label { font-size: 12px; color: #666; margin-bottom: 4px; }
     .global-error {
       background: #f8d7da;
       color: var(--error-red);
@@ -238,15 +221,11 @@
       line-height: 1.5;
     }
     .commitment-label input[type="checkbox"] {
-      width: 20px;
-      height: 20px;
-      min-width: 20px;
-      margin-top: 2px;
-      cursor: pointer;
+      width: 20px; height: 20px; min-width: 20px;
+      margin-top: 2px; cursor: pointer;
       accent-color: var(--accent-green);
     }
     .commitment-label span { flex: 1; }
-    
     .btn-submit {
       width: 100%;
       padding: 14px;
@@ -259,15 +238,9 @@
       cursor: pointer;
       text-transform: uppercase;
       display: none;
-      box-shadow: 0 4px 12px rgba(40, 167, 69, 0.3);
       font-family: 'Montserrat', sans-serif;
     }
-    .btn-submit:disabled { 
-      background: #ccc; 
-      color: #666;
-      cursor: not-allowed; 
-    }
-    
+    .btn-submit:disabled { background: #ccc; color: #666; cursor: not-allowed; }
     .update-badge {
       display: none;
       background: var(--zalo-blue);
@@ -279,7 +252,6 @@
       text-align: center;
       font-weight: 700;
     }
-
     .contact-section {
       text-align: center;
       margin-top: 24px;
@@ -301,7 +273,6 @@
     }
     .contact-btn.phone { background: var(--primary-blue); color: white; }
     .contact-btn.zalo { background: var(--zalo-blue); color: white; }
-    
     .footer {
       text-align: center;
       padding: 20px 16px;
@@ -312,7 +283,6 @@
       margin-top: 16px;
     }
     .footer a { color: var(--primary-blue); text-decoration: none; }
-    
     .modal-overlay {
       position: fixed;
       top: 0; left: 0; width: 100%; height: 100%;
@@ -329,7 +299,6 @@
       width: 100%;
       max-width: 460px;
       padding: 24px 20px;
-      box-shadow: 0 10px 30px rgba(0,0,0,0.2);
       max-height: 90vh;
       overflow-y: auto;
     }
@@ -363,7 +332,6 @@
     }
     .btn-confirm { background: var(--accent-green); color: white; }
     .btn-cancel { background: #e9ecef; color: #495057; }
-    
     .loading {
       display: none;
       text-align: center;
@@ -375,7 +343,6 @@
       margin-top: 12px;
       font-size: 14px;
     }
-
     .alert-overlay {
       position: fixed;
       top: 0; left: 0; width: 100%; height: 100%;
@@ -393,13 +360,8 @@
       max-width: 320px;
       width: 100%;
       text-align: center;
-      box-shadow: 0 10px 30px rgba(0,0,0,0.3);
     }
-    .alert-message {
-      font-size: 15px;
-      margin-bottom: 20px;
-      line-height: 1.5;
-    }
+    .alert-message { font-size: 15px; margin-bottom: 20px; line-height: 1.5; }
     .alert-btn {
       background: var(--primary-blue);
       color: white;
@@ -432,7 +394,6 @@
     <form id="registrationForm" onsubmit="return false;">
       <div class="update-badge" id="updateBadge">🔄 CẬP NHẬT THÔNG TIN ĐÃ ĐĂNG KÝ</div>
 
-      <!-- VẬN ĐỘNG VIÊN 1 -->
       <div class="player-section">
         <h3>🎾 Vận động viên 1</h3>
         <div class="form-group">
@@ -440,29 +401,26 @@
           <input type="text" id="name1" required placeholder="Nhập họ và tên">
           <div class="error-text" id="err-name1">Vui lòng nhập họ tên</div>
         </div>
-        
         <div class="form-group">
           <label class="field-label">Giới tính *</label>
           <div class="gender-group">
             <label class="gender-label" id="lbl_g1_nam">
-              <input type="radio" name="gender1" value="Nam" id="radio_g1_nam">
-              Nam
+              <input type="radio" name="gender1" value="Nam" id="radio_g1_nam">Nam
             </label>
             <label class="gender-label" id="lbl_g1_nu">
-              <input type="radio" name="gender1" value="Nữ" id="radio_g1_nu">
-              Nữ
+              <input type="radio" name="gender1" value="Nữ" id="radio_g1_nu">Nữ
             </label>
           </div>
           <input type="hidden" id="gender1" value="">
           <div class="error-text" id="err-gender1">Vui lòng chọn giới tính</div>
         </div>
-
         <div class="form-group">
           <label class="field-label">Năm sinh *</label>
           <select id="yob1">
             <option value="">-- Chọn năm sinh --</option>
           </select>
           <div class="error-text" id="err-yob1">Vui lòng chọn năm sinh</div>
+          <div class="warning-text" id="warn-yob1"></div>
         </div>
         <div class="form-group">
           <label class="field-label">Số điện thoại *</label>
@@ -471,7 +429,6 @@
         </div>
       </div>
 
-      <!-- VẬN ĐỘNG VIÊN 2 -->
       <div class="player-section">
         <h3>🎾 Vận động viên 2</h3>
         <div class="form-group">
@@ -479,29 +436,26 @@
           <input type="text" id="name2" required placeholder="Nhập họ và tên">
           <div class="error-text" id="err-name2">Vui lòng nhập họ tên</div>
         </div>
-
         <div class="form-group">
           <label class="field-label">Giới tính *</label>
           <div class="gender-group">
             <label class="gender-label" id="lbl_g2_nam">
-              <input type="radio" name="gender2" value="Nam" id="radio_g2_nam">
-              Nam
+              <input type="radio" name="gender2" value="Nam" id="radio_g2_nam">Nam
             </label>
             <label class="gender-label" id="lbl_g2_nu">
-              <input type="radio" name="gender2" value="Nữ" id="radio_g2_nu">
-              Nữ
+              <input type="radio" name="gender2" value="Nữ" id="radio_g2_nu">Nữ
             </label>
           </div>
           <input type="hidden" id="gender2" value="">
           <div class="error-text" id="err-gender2">Vui lòng chọn giới tính</div>
         </div>
-
         <div class="form-group">
           <label class="field-label">Năm sinh *</label>
           <select id="yob2">
             <option value="">-- Chọn năm sinh --</option>
           </select>
           <div class="error-text" id="err-yob2">Vui lòng chọn năm sinh</div>
+          <div class="warning-text" id="warn-yob2"></div>
         </div>
         <div class="form-group">
           <label class="field-label">Số điện thoại *</label>
@@ -547,7 +501,6 @@
   </div>
 </div>
 
-<!-- Modal Xác nhận -->
 <div class="modal-overlay" id="confirmModal">
   <div class="modal-content">
     <div class="modal-header" id="confirmModalHeader">XÁC NHẬN THÔNG TIN ĐĂNG KÝ</div>
@@ -559,7 +512,6 @@
   </div>
 </div>
 
-<!-- Modal Tra cứu -->
 <div class="modal-overlay" id="lookupModal">
   <div class="modal-content">
     <div class="modal-header">TRA CỨU THÔNG TIN ĐÃ ĐĂNG KÝ</div>
@@ -569,15 +521,12 @@
         <input type="tel" id="lookupPhone" placeholder="Ví dụ: 0912345678" maxlength="10" inputmode="numeric">
       </div>
       <button type="button" class="btn-modal btn-confirm" onclick="searchRegistration()" style="width:100%;">Tìm kiếm</button>
-      
       <div id="verifyStep" style="display:none; margin-top: 20px; border-top: 1px dashed #ccc; padding-top: 15px;">
         <p style="font-size: 13px; color: #555; margin-bottom: 10px; font-weight: 600;">
           🔒 Vui lòng chọn năm sinh của VĐV có số điện thoại này để xác thực:
         </p>
         <div class="form-group">
-          <select id="verifyYob">
-            <option value="">-- Chọn năm sinh --</option>
-          </select>
+          <select id="verifyYob"><option value="">-- Chọn năm sinh --</option></select>
         </div>
         <button type="button" class="btn-modal btn-confirm" onclick="verifyAndLoad()" style="width:100%;">Xác nhận</button>
       </div>
@@ -589,7 +538,6 @@
   </div>
 </div>
 
-<!-- Custom Alert Modal -->
 <div class="alert-overlay" id="alertModal">
   <div class="alert-box">
     <div class="alert-message" id="alertMessage"></div>
@@ -600,21 +548,41 @@
 <script>
   'use strict';
   
+  // ==========================================
+  // CẤU HÌNH
+  // ==========================================
   const SUPABASE_URL = 'https://mvefkcaqvjflrgmaybev.supabase.co';
   const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im12ZWZrY2FxdmpmbHJnbWF5YmV2Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODY2MDAzOTksImV4cCI6MjEwMjE3NjM5OX0.vCY4_JlSBqi6QRh7DYWAe42Ot-pChKaVSHn7DY2C34Q';
-  
-  const supabase = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
   
   const CURRENT_YEAR = 2026;
   const MIN_TOTAL_AGE = 90;
   const MIN_YEAR = 1955;
   const MAX_YEAR_NAM = 1986;
   const MAX_YEAR_NU = 1987;
-  const MAX_YEAR_DEFAULT = 1987; // Range đầy đủ khi chưa chọn giới tính
+  const MAX_YEAR_DEFAULT = 1987;
 
   let tempSearchData = null;
   let currentEditId = null;
   let isAutoUpdating = false;
+  let supabase = null;
+
+  // ==========================================
+  // FIX LỖI #1: Supabase init có try-catch, 
+  // không làm chết các hàm khác
+  // ==========================================
+  function initSupabase() {
+    try {
+      if (typeof window.supabase !== 'undefined' && window.supabase && window.supabase.createClient) {
+        supabase = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+        console.log('✅ Supabase initialized');
+      } else {
+        console.warn('⚠️ Supabase SDK chưa load. Sẽ thử lại sau 1 giây.');
+        setTimeout(initSupabase, 1000);
+      }
+    } catch (e) {
+      console.error('❌ Supabase init failed:', e);
+    }
+  }
 
   function showAlert(message) {
     document.getElementById('alertMessage').textContent = message;
@@ -626,22 +594,14 @@
   }
 
   // ==========================================
-  // KHỞI TẠO DROPDOWN NĂM SINH NGAY TỪ ĐẦU
-  // (Không cần chọn giới tính trước)
+  // POPULATE DROPDOWN - CHẠY ĐỘC LẬP VỚI SUPABASE
   // ==========================================
-  function initYearDropdowns() {
-    populateYearDropdown(1, null);
-    populateYearDropdown(2, null);
-  }
-
-  // ==========================================
-  // POPULATE DROPDOWN
-  // - gender = null: hiển thị đầy đủ 1955-1987
-  // - gender = 'Nam': 1955-1986
-  // - gender = 'Nữ': 1955-1987
-  // ==========================================
-  function populateYearDropdown(playerNum, gender) {
+  function populateYearDropdown(playerNum, gender, showWarning) {
     var select = document.getElementById('yob' + playerNum);
+    if (!select) {
+      console.error('Select yob' + playerNum + ' not found!');
+      return;
+    }
     var currentVal = select.value;
     
     select.innerHTML = '<option value="">-- Chọn năm sinh --</option>';
@@ -657,43 +617,69 @@
       select.appendChild(opt);
     }
     
-    // Giữ giá trị cũ nếu vẫn hợp lệ trong range mới
+    // FIX LỖI #4: Giữ giá trị cũ + báo warning nếu mất
+    var warnEl = document.getElementById('warn-yob' + playerNum);
     if (currentVal && select.querySelector('option[value="' + currentVal + '"]')) {
       select.value = currentVal;
+      if (warnEl) warnEl.style.display = 'none';
     } else {
       select.value = "";
+      if (currentVal && warnEl && showWarning) {
+        warnEl.textContent = '⚠️ Năm sinh ' + currentVal + ' không phù hợp với giới tính ' + gender + '. Vui lòng chọn lại.';
+        warnEl.style.display = 'block';
+      } else if (warnEl) {
+        warnEl.style.display = 'none';
+      }
     }
+    
+    console.log('Dropdown yob' + playerNum + ' populated:', gender || 'default', '- options:', select.options.length);
+  }
+
+  function initYearDropdowns() {
+    populateYearDropdown(1, null, false);
+    populateYearDropdown(2, null, false);
   }
 
   // ==========================================
-  // LOGIC GIỚI TÍNH - RADIO BUTTON
+  // FIX LỖI #2: Dùng CẢ change + click trên radio 
+  // và click trên label để đảm bảo fire trên mọi trình duyệt
   // ==========================================
   function setupGenderListeners() {
-    var radioNames = ['gender1', 'gender2'];
-    for (var p = 0; p < radioNames.length; p++) {
-      var playerNum = p + 1;
-      var radios = document.getElementsByName(radioNames[p]);
+    for (var p = 1; p <= 2; p++) {
+      var radios = document.getElementsByName('gender' + p);
       for (var i = 0; i < radios.length; i++) {
         (function(pn, radio) {
+          // Cách 1: change event
           radio.addEventListener('change', function() {
             if (radio.checked) {
               onGenderChange(pn, radio.value);
             }
           });
-        })(playerNum, radios[i]);
+          // Cách 2: click event (backup cho Safari)
+          radio.addEventListener('click', function() {
+            // setTimeout để chờ browser cập nhật checked
+            setTimeout(function() {
+              if (radio.checked) {
+                onGenderChange(pn, radio.value);
+              }
+            }, 0);
+          });
+        })(p, radios[i]);
       }
     }
+    console.log('✅ Gender listeners attached');
   }
 
   function onGenderChange(playerNum, gender) {
     if (isAutoUpdating) return;
     if (!gender) return;
     
+    console.log('onGenderChange:', playerNum, gender);
+    
     document.getElementById('gender' + playerNum).value = gender;
     updateGenderLabel(playerNum, gender);
-    populateYearDropdown(playerNum, gender);
+    populateYearDropdown(playerNum, gender, true);
     
-    // Tự động set VĐV còn lại giới tính ngược
     isAutoUpdating = true;
     var otherPlayer = playerNum === 1 ? 2 : 1;
     var otherGender = gender === 'Nam' ? 'Nữ' : 'Nam';
@@ -705,7 +691,7 @@
     
     document.getElementById('gender' + otherPlayer).value = otherGender;
     updateGenderLabel(otherPlayer, otherGender);
-    populateYearDropdown(otherPlayer, otherGender);
+    populateYearDropdown(otherPlayer, otherGender, true);
     isAutoUpdating = false;
     
     validateForm();
@@ -714,9 +700,7 @@
   function updateGenderLabel(playerNum, gender) {
     document.getElementById('lbl_g' + playerNum + '_nam').classList.remove('active');
     document.getElementById('lbl_g' + playerNum + '_nu').classList.remove('active');
-    
     if (!gender) return;
-    
     var suffix = (gender === 'Nam') ? 'nam' : 'nu';
     document.getElementById('lbl_g' + playerNum + '_' + suffix).classList.add('active');
   }
@@ -730,7 +714,6 @@
     var gender1 = document.getElementById('gender1').value;
     var yob1 = document.getElementById('yob1').value;
     var phone1 = document.getElementById('phone1').value.trim();
-    
     var name2 = document.getElementById('name2').value.trim();
     var gender2 = document.getElementById('gender2').value;
     var yob2 = document.getElementById('yob2').value;
@@ -738,16 +721,13 @@
 
     var isValid = true;
     var errorTexts = document.querySelectorAll('.error-text');
-    for (var i = 0; i < errorTexts.length; i++) {
-      errorTexts[i].style.display = 'none';
-    }
+    for (var i = 0; i < errorTexts.length; i++) errorTexts[i].style.display = 'none';
     document.getElementById('globalError').style.display = 'none';
 
     if (!name1) { document.getElementById('err-name1').style.display = 'block'; isValid = false; }
     if (!gender1) { document.getElementById('err-gender1').style.display = 'block'; isValid = false; }
     if (!yob1) { document.getElementById('err-yob1').style.display = 'block'; isValid = false; }
     if (!isValidPhone(phone1)) { document.getElementById('err-phone1').style.display = 'block'; isValid = false; }
-
     if (!name2) { document.getElementById('err-name2').style.display = 'block'; isValid = false; }
     if (!gender2) { document.getElementById('err-gender2').style.display = 'block'; isValid = false; }
     if (!yob2) { document.getElementById('err-yob2').style.display = 'block'; isValid = false; }
@@ -755,11 +735,8 @@
 
     var totalAge = 0;
     if (yob1 && yob2) {
-      var age1 = CURRENT_YEAR - parseInt(yob1, 10);
-      var age2 = CURRENT_YEAR - parseInt(yob2, 10);
-      totalAge = age1 + age2;
+      totalAge = (CURRENT_YEAR - parseInt(yob1, 10)) + (CURRENT_YEAR - parseInt(yob2, 10));
     }
-    
     document.getElementById('totalAgeDisplay').textContent = totalAge;
 
     var commitmentBox = document.getElementById('commitmentBox');
@@ -768,12 +745,7 @@
 
     if (isValid && totalAge >= MIN_TOTAL_AGE) {
       commitmentBox.style.display = 'block';
-      if (commitmentCheck.checked) {
-        submitBtn.style.display = 'block';
-      } else {
-        submitBtn.style.display = 'none';
-      }
-      document.getElementById('globalError').style.display = 'none';
+      submitBtn.style.display = commitmentCheck.checked ? 'block' : 'none';
     } else {
       commitmentBox.style.display = 'none';
       submitBtn.style.display = 'none';
@@ -786,6 +758,7 @@
     return isValid && totalAge >= MIN_TOTAL_AGE && commitmentCheck.checked;
   }
 
+  // Gán sự kiện form
   var formInputs = document.querySelectorAll('#registrationForm input[type="text"], #registrationForm input[type="tel"], #registrationForm select');
   for (var i = 0; i < formInputs.length; i++) {
     formInputs[i].addEventListener('input', validateForm);
@@ -803,7 +776,6 @@
     this.value = this.value.toUpperCase();
     this.setSelectionRange(pos, pos);
   });
-
   document.getElementById('phone1').addEventListener('input', function() {
     this.value = this.value.replace(/[^0-9]/g, '').slice(0, 10);
   });
@@ -815,29 +787,38 @@
     var el = document.getElementById('visitorStatus');
     if (!el) return;
     var h = new Date().getHours();
-    if (h >= 8 && h < 18) {
-      el.textContent = 'Hiện đang có: ' + (Math.floor(Math.random() * 7) + 1) + ' người truy cập';
-    } else {
-      el.textContent = 'Hiện đang có: 1 người truy cập';
-    }
+    el.textContent = (h >= 8 && h < 18)
+      ? 'Hiện đang có: ' + (Math.floor(Math.random() * 7) + 1) + ' người truy cập'
+      : 'Hiện đang có: 1 người truy cập';
   }
   updateVisitorCount();
   setInterval(updateVisitorCount, 10000);
 
+  // ==========================================
+  // TRA CỨU (có check supabase tồn tại)
+  // ==========================================
   function openLookupModal() {
     document.getElementById('lookupModal').style.display = 'flex';
     document.getElementById('verifyStep').style.display = 'none';
     document.getElementById('lookupPhone').value = '';
-    document.getElementById('verifyYob').value = '';
     document.getElementById('lookupError').style.display = 'none';
     tempSearchData = null;
   }
-
   function closeLookupModal() {
     document.getElementById('lookupModal').style.display = 'none';
   }
+  function showLookupError(msg, color) {
+    var el = document.getElementById('lookupError');
+    el.textContent = msg;
+    el.style.color = color || 'var(--error-red)';
+    el.style.display = 'block';
+  }
 
   async function searchRegistration() {
+    if (!supabase) {
+      showLookupError('Hệ thống chưa sẵn sàng. Vui lòng thử lại sau 3 giây.');
+      return;
+    }
     var phone = document.getElementById('lookupPhone').value.trim();
     if (!isValidPhone(phone)) {
       showLookupError('Số điện thoại không hợp lệ');
@@ -854,11 +835,7 @@
         .single();
 
       if (error) {
-        if (error.code === 'PGRST116') {
-          showLookupError('Không tìm thấy thông tin.');
-        } else {
-          showLookupError('Lỗi kết nối: ' + error.message);
-        }
+        showLookupError(error.code === 'PGRST116' ? 'Không tìm thấy thông tin.' : 'Lỗi: ' + error.message);
         return;
       }
 
@@ -869,20 +846,18 @@
       vs.innerHTML = '<option value="">-- Chọn năm sinh --</option>';
       for (var y = MAX_YEAR_NU; y >= MIN_YEAR; y--) {
         var o = document.createElement('option');
-        o.value = y;
-        o.textContent = y;
+        o.value = y; o.textContent = y;
         vs.appendChild(o);
       }
       document.getElementById('verifyStep').style.display = 'block';
       document.getElementById('lookupError').style.display = 'none';
-      
     } catch (err) {
       console.error('Search error:', err);
       showLookupError('Không thể kết nối.');
     }
   }
 
-  async function verifyAndLoad() {
+  function verifyAndLoad() {
     var sy = document.getElementById('verifyYob').value;
     if (!sy) { showLookupError('Vui lòng chọn năm sinh.'); return; }
     if (!tempSearchData) { showLookupError('Dữ liệu không hợp lệ.'); return; }
@@ -890,19 +865,16 @@
     var ty1 = String(tempSearchData.yob1);
     var ty2 = String(tempSearchData.yob2);
     var lp = document.getElementById('lookupPhone').value.trim();
-    var mp = null;
-    
-    if (tempSearchData.phone1 === lp) mp = 1;
-    else if (tempSearchData.phone2 === lp) mp = 2;
+    var mp = (tempSearchData.phone1 === lp) ? 1 : (tempSearchData.phone2 === lp ? 2 : null);
 
-    if (mp === 1 && sy === ty1) {
+    if ((mp === 1 && sy === ty1) || (mp === 2 && sy === ty2)) {
       loadPlayerData(1, tempSearchData.name1, ty1, tempSearchData.phone1, tempSearchData.gender1);
       loadPlayerData(2, tempSearchData.name2, ty2, tempSearchData.phone2, tempSearchData.gender2);
-      completeLoad();
-    } else if (mp === 2 && sy === ty2) {
-      loadPlayerData(1, tempSearchData.name1, ty1, tempSearchData.phone1, tempSearchData.gender1);
-      loadPlayerData(2, tempSearchData.name2, ty2, tempSearchData.phone2, tempSearchData.gender2);
-      completeLoad();
+      validateForm();
+      document.getElementById('updateBadge').style.display = 'block';
+      closeLookupModal();
+      showAlert('✅ Đã tải thông tin.');
+      window.scrollTo({ top: 0, behavior: 'smooth' });
     } else {
       showLookupError('Năm sinh không khớp.');
     }
@@ -911,33 +883,14 @@
   function loadPlayerData(pn, name, yob, phone, gender) {
     document.getElementById('name' + pn).value = String(name || '').toUpperCase();
     document.getElementById('phone' + pn).value = phone;
-    
     var radios = document.getElementsByName('gender' + pn);
-    for (var i = 0; i < radios.length; i++) {
-      radios[i].checked = (radios[i].value === gender);
-    }
+    for (var i = 0; i < radios.length; i++) radios[i].checked = (radios[i].value === gender);
     document.getElementById('gender' + pn).value = gender || '';
     updateGenderLabel(pn, gender);
-    populateYearDropdown(pn, gender);
-    
+    populateYearDropdown(pn, gender, false);
     setTimeout(function() {
       document.getElementById('yob' + pn).value = yob;
     }, 50);
-  }
-
-  function completeLoad() {
-    validateForm();
-    document.getElementById('updateBadge').style.display = 'block';
-    closeLookupModal();
-    showAlert('✅ Đã tải thông tin.');
-    window.scrollTo({ top: 0, behavior: 'smooth' });
-  }
-
-  function showLookupError(msg, color) {
-    var el = document.getElementById('lookupError');
-    el.textContent = msg;
-    el.style.color = color || 'var(--error-red)';
-    el.style.display = 'block';
   }
 
   function escapeHtml(text) {
@@ -948,25 +901,17 @@
 
   function openModal() {
     if (!validateForm()) return;
-
     var isUpdate = currentEditId !== null;
     document.getElementById('confirmModalHeader').textContent = isUpdate ? 'XÁC NHẬN CẬP NHẬT' : 'XÁC NHẬN ĐĂNG KÝ';
-
     var g1 = document.getElementById('gender1').value;
     var g2 = document.getElementById('gender2').value;
-    
     var data = {
       name1: document.getElementById('name1').value.trim().toUpperCase(),
-      gender1: g1,
-      yob1: document.getElementById('yob1').value,
-      phone1: document.getElementById('phone1').value.trim(),
+      gender1: g1, yob1: document.getElementById('yob1').value, phone1: document.getElementById('phone1').value.trim(),
       name2: document.getElementById('name2').value.trim().toUpperCase(),
-      gender2: g2,
-      yob2: document.getElementById('yob2').value,
-      phone2: document.getElementById('phone2').value.trim(),
+      gender2: g2, yob2: document.getElementById('yob2').value, phone2: document.getElementById('phone2').value.trim(),
       totalAge: document.getElementById('totalAgeDisplay').textContent
     };
-
     document.getElementById('modalBody').innerHTML = 
       '<div class="modal-row"><strong>VĐV 1:</strong> <span>' + escapeHtml(data.name1) + ' (' + escapeHtml(data.gender1) + ', SN: ' + escapeHtml(data.yob1) + ')</span></div>' +
       '<div class="modal-row"><strong>SĐT 1:</strong> <span>' + escapeHtml(data.phone1) + '</span></div>' +
@@ -975,7 +920,6 @@
       '<div class="modal-row"><strong>SĐT 2:</strong> <span>' + escapeHtml(data.phone2) + '</span></div>' +
       '<div style="margin: 8px 0; border-top: 1px dashed #ccc;"></div>' +
       '<div class="modal-row" style="color: var(--primary-blue); font-weight: 700;"><strong>Tổng tuổi:</strong> <span>' + escapeHtml(data.totalAge) + ' tuổi</span></div>';
-
     document.getElementById('confirmModal').style.display = 'flex';
   }
 
@@ -987,39 +931,30 @@
     document.getElementById('registrationForm').reset();
     document.getElementById('totalAgeDisplay').textContent = '0';
     document.getElementById('commitmentBox').style.display = 'none';
-    document.getElementById('commitmentCheck').checked = false;
     document.getElementById('updateBadge').style.display = 'none';
     document.getElementById('globalError').style.display = 'none';
-    var ets = document.querySelectorAll('.error-text');
+    var ets = document.querySelectorAll('.error-text, .warning-text');
     for (var i = 0; i < ets.length; i++) ets[i].style.display = 'none';
-    
     document.getElementById('gender1').value = '';
     document.getElementById('gender2').value = '';
-    
-    var radios1 = document.getElementsByName('gender1');
-    var radios2 = document.getElementsByName('gender2');
-    for (var i = 0; i < radios1.length; i++) radios1[i].checked = false;
-    for (var i = 0; i < radios2.length; i++) radios2[i].checked = false;
-    
     document.getElementById('lbl_g1_nam').classList.remove('active');
     document.getElementById('lbl_g1_nu').classList.remove('active');
     document.getElementById('lbl_g2_nam').classList.remove('active');
     document.getElementById('lbl_g2_nu').classList.remove('active');
-    
-    // Populate lại dropdown với range đầy đủ (chưa chọn giới tính)
-    populateYearDropdown(1, null);
-    populateYearDropdown(2, null);
-    
+    populateYearDropdown(1, null, false);
+    populateYearDropdown(2, null, false);
     currentEditId = null;
     tempSearchData = null;
-    
     document.getElementById('submitBtn').disabled = false;
     document.getElementById('submitBtn').style.display = 'none';
   }
 
   async function submitToSupabase() {
+    if (!supabase) {
+      showAlert('❌ Hệ thống chưa sẵn sàng. Vui lòng thử lại sau 3 giây.');
+      return;
+    }
     closeModal();
-    
     document.getElementById('loadingMsg').style.display = 'block';
     document.getElementById('submitBtn').disabled = true;
 
@@ -1056,10 +991,27 @@
   }
 
   // ==========================================
-  // KHỞI TẠO KHI PAGE LOAD
+  // FIX LỖI #3: Khởi tạo theo đúng thứ tự an toàn
   // ==========================================
-  initYearDropdowns();
-  setupGenderListeners();
+  console.log('🚀 Script started, DOM readyState:', document.readyState);
+  
+  // 1. Populate dropdown NGAY (không phụ thuộc Supabase)
+  try {
+    initYearDropdowns();
+    console.log('✅ Dropdowns initialized');
+  } catch (e) {
+    console.error('❌ Dropdown init failed:', e);
+  }
+  
+  // 2. Gán event listeners cho radio (không phụ thuộc Supabase)
+  try {
+    setupGenderListeners();
+  } catch (e) {
+    console.error('❌ Gender listeners failed:', e);
+  }
+  
+  // 3. Khởi tạo Supabase (có retry, không làm chết các phần khác)
+  initSupabase();
 </script>
 
 </body>
