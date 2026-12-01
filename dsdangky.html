@@ -8,9 +8,6 @@
   <meta name="format-detection" content="telephone=no">
   <title>Danh sách đăng ký - PICKLEBALL 100+ CHAMPIONSHIP</title>
   <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;600;700;800&display=swap" rel="stylesheet">
-  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <!-- Thư viện xuất ảnh -->
-  <script src="https://html2canvas.hertzen.com/dist/html2canvas.min.js"></script>
   <style>
     :root {
       --primary-blue: #0056b3;
@@ -26,295 +23,65 @@
     html, body { width: 100%; overflow-x: hidden; }
     body {
       font-family: 'Montserrat', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
-      background-color: var(--gray-bg);
-      color: var(--text-dark);
-      line-height: 1.6;
-      padding: 10px;
-      padding-bottom: 30px;
-      -webkit-font-smoothing: antialiased;
+      background-color: var(--gray-bg); color: var(--text-dark); line-height: 1.6;
+      padding: 10px; padding-bottom: 30px; -webkit-font-smoothing: antialiased;
     }
     .container {
-      width: 100%;
-      max-width: 480px;
-      margin: 0 auto;
-      background: var(--white);
-      border-radius: 16px;
-      box-shadow: 0 8px 24px rgba(0, 86, 179, 0.1);
-      overflow: hidden;
-      border-top: 6px solid var(--primary-blue);
+      width: 100%; max-width: 480px; margin: 0 auto; background: var(--white);
+      border-radius: 16px; box-shadow: 0 8px 24px rgba(0, 86, 179, 0.1);
+      overflow: hidden; border-top: 6px solid var(--primary-blue);
     }
-    .header {
-      background: linear-gradient(135deg, var(--primary-blue), #007bff);
-      color: var(--white);
-      padding: 20px 16px;
-      text-align: center;
-    }
-    .header h1 {
-      font-size: 18px;
-      font-weight: 800;
-      text-transform: uppercase;
-      letter-spacing: 0.5px;
-      margin-bottom: 4px;
-    }
-    .header p {
-      font-size: 13px;
-      font-weight: 600;
-      background: rgba(255,255,255,0.2);
-      display: inline-block;
-      padding: 4px 12px;
-      border-radius: 20px;
-    }
-    
-    /* Search Bar */
-    .search-container {
-      padding: 16px;
-      background: var(--white);
-      border-bottom: 1px solid #e9ecef;
-      position: sticky;
-      top: 0;
-      z-index: 10;
-    }
-    .search-box {
-      position: relative;
-      width: 100%;
-    }
-    .search-box input {
-      width: 100%;
-      padding: 12px 12px 12px 40px;
-      border: 2px solid #d1d9e6;
-      border-radius: 10px;
-      font-size: 15px;
-      font-family: 'Montserrat', sans-serif;
-      transition: border-color 0.3s;
-    }
-    .search-box input:focus {
-      outline: none;
-      border-color: var(--primary-blue);
-    }
-    .search-icon {
-      position: absolute;
-      left: 12px;
-      top: 50%;
-      transform: translateY(-50%);
-      font-size: 16px;
-      color: #888;
-    }
-
-    /* Stats & Actions */
-    .stats-bar {
-      padding: 12px 16px;
-      background: var(--light-blue);
-      color: var(--primary-blue);
-      font-size: 13px;
-      font-weight: 700;
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      border-bottom: 1px solid #d1e3f5;
-    }
-
-    .action-bar {
-      padding: 12px 16px;
-      background: var(--white);
-      border-bottom: 1px solid #e9ecef;
-      display: flex;
-      gap: 10px;
-    }
-
-    .btn-export {
-      flex: 1;
-      padding: 10px;
-      background: var(--accent-green);
-      color: white;
-      border: none;
-      border-radius: 8px;
-      font-size: 13px;
-      font-weight: 700;
-      cursor: pointer;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      gap: 6px;
-      transition: all 0.2s;
-      font-family: 'Montserrat', sans-serif;
-    }
+    .header { background: linear-gradient(135deg, var(--primary-blue), #007bff); color: var(--white); padding: 20px 16px; text-align: center; }
+    .header h1 { font-size: 18px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 4px; }
+    .header p { font-size: 13px; font-weight: 600; background: rgba(255,255,255,0.2); display: inline-block; padding: 4px 12px; border-radius: 20px; }
+    .search-container { padding: 16px; background: var(--white); border-bottom: 1px solid #e9ecef; position: sticky; top: 0; z-index: 10; }
+    .search-box { position: relative; width: 100%; }
+    .search-box input { width: 100%; padding: 12px 12px 12px 40px; border: 2px solid #d1d9e6; border-radius: 10px; font-size: 15px; font-family: 'Montserrat', sans-serif; transition: border-color 0.3s; }
+    .search-box input:focus { outline: none; border-color: var(--primary-blue); }
+    .search-icon { position: absolute; left: 12px; top: 50%; transform: translateY(-50%); font-size: 16px; color: #888; }
+    .stats-bar { padding: 12px 16px; background: var(--light-blue); color: var(--primary-blue); font-size: 13px; font-weight: 700; display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #d1e3f5; }
+    .action-bar { padding: 12px 16px; background: var(--white); border-bottom: 1px solid #e9ecef; display: flex; gap: 10px; }
+    .btn-export { flex: 1; padding: 10px; background: var(--accent-green); color: white; border: none; border-radius: 8px; font-size: 13px; font-weight: 700; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 6px; transition: all 0.2s; font-family: 'Montserrat', sans-serif; }
     .btn-export:active { transform: scale(0.96); background: #218838; }
     .btn-export:disabled { background: #ccc; cursor: not-allowed; }
-
-    .btn-refresh {
-      width: 44px;
-      padding: 10px;
-      background: var(--white);
-      color: var(--primary-blue);
-      border: 2px solid var(--primary-blue);
-      border-radius: 8px;
-      font-size: 16px;
-      cursor: pointer;
-      transition: all 0.2s;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-    }
+    .btn-refresh { width: 44px; padding: 10px; background: var(--white); color: var(--primary-blue); border: 2px solid var(--primary-blue); border-radius: 8px; font-size: 16px; cursor: pointer; transition: all 0.2s; display: flex; align-items: center; justify-content: center; }
     .btn-refresh:active { transform: scale(0.96); background: var(--light-blue); }
-
-    /* List Container */
-    .list-container {
-      padding: 16px;
-      min-height: 200px;
-    }
-
-    /* Team Card */
-    .team-card {
-      background: var(--white);
-      border: 1px solid #e9ecef;
-      border-radius: 12px;
-      padding: 16px;
-      margin-bottom: 16px;
-      border-left: 5px solid var(--accent-green);
-      box-shadow: 0 4px 12px rgba(0,0,0,0.03);
-      animation: fadeIn 0.4s ease;
-      transition: transform 0.2s;
-    }
-    .team-card:active { transform: scale(0.98); }
-    @keyframes fadeIn {
-      from { opacity: 0; transform: translateY(10px); }
-      to { opacity: 1; transform: translateY(0); }
-    }
-
-    .card-header {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      margin-bottom: 12px;
-      padding-bottom: 10px;
-      border-bottom: 1px dashed #d1d9e6;
-    }
-    .team-id {
-      font-size: 12px;
-      font-weight: 700;
-      color: #888;
-      text-transform: uppercase;
-    }
-    .age-badge {
-      background: var(--primary-blue);
-      color: white;
-      font-size: 12px;
-      font-weight: 800;
-      padding: 4px 10px;
-      border-radius: 20px;
-      display: flex;
-      align-items: center;
-      gap: 4px;
-    }
+    .list-container { padding: 16px; min-height: 200px; }
+    .team-card { background: var(--white); border: 1px solid #e9ecef; border-radius: 12px; padding: 16px; margin-bottom: 16px; border-left: 5px solid var(--accent-green); box-shadow: 0 4px 12px rgba(0,0,0,0.03); animation: fadeIn 0.4s ease; }
+    @keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+    .card-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; padding-bottom: 10px; border-bottom: 1px dashed #d1d9e6; }
+    .team-id { font-size: 12px; font-weight: 700; color: #888; text-transform: uppercase; }
+    .age-badge { background: var(--primary-blue); color: white; font-size: 12px; font-weight: 800; padding: 4px 10px; border-radius: 20px; }
     .age-badge.warning { background: var(--error-red); }
-
-    .player-row {
-      display: flex;
-      align-items: flex-start;
-      gap: 10px;
-      margin-bottom: 10px;
-      font-size: 14px;
-    }
+    .player-row { display: flex; align-items: flex-start; gap: 10px; margin-bottom: 10px; font-size: 14px; }
     .player-icon { font-size: 16px; margin-top: 2px; }
     .player-info { flex: 1; }
-    .player-name {
-      font-weight: 700;
-      color: var(--text-dark);
-      text-transform: uppercase;
-    }
+    .player-name { font-weight: 700; color: var(--text-dark); text-transform: uppercase; }
     .player-detail { font-size: 12px; color: #666; margin-top: 2px; }
-    
-    .gender-tag {
-      display: inline-block;
-      padding: 2px 6px;
-      border-radius: 4px;
-      font-size: 11px;
-      font-weight: 700;
-      margin-left: 6px;
-    }
+    .gender-tag { display: inline-block; padding: 2px 6px; border-radius: 4px; font-size: 11px; font-weight: 700; margin-left: 6px; }
     .gender-tag.nam { background: #e3f2fd; color: #0056b3; }
     .gender-tag.nu { background: #fce4ec; color: #c2185b; }
-
-    .card-footer {
-      margin-top: 12px;
-      padding-top: 10px;
-      border-top: 1px solid #f0f0f0;
-      font-size: 12px;
-      color: #666;
-      display: flex;
-      align-items: center;
-      gap: 6px;
-    }
-
-    /* Loading & Empty States */
-    .loading-state, .empty-state {
-      text-align: center;
-      padding: 40px 20px;
-      color: #888;
-    }
-    .spinner {
-      width: 40px;
-      height: 40px;
-      border: 4px solid var(--light-blue);
-      border-top: 4px solid var(--primary-blue);
-      border-radius: 50%;
-      animation: spin 1s linear infinite;
-      margin: 0 auto 16px;
-    }
+    .card-footer { margin-top: 12px; padding-top: 10px; border-top: 1px solid #f0f0f0; font-size: 12px; color: #666; display: flex; align-items: center; gap: 6px; }
+    .loading-state, .empty-state { text-align: center; padding: 40px 20px; color: #888; }
+    .spinner { width: 40px; height: 40px; border: 4px solid var(--light-blue); border-top: 4px solid var(--primary-blue); border-radius: 50%; animation: spin 1s linear infinite; margin: 0 auto 16px; }
     @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
-
-    /* Load More Button */
-    .btn-load-more {
-      width: calc(100% - 32px);
-      margin: 0 16px 20px;
-      padding: 14px;
-      background: var(--white);
-      color: var(--primary-blue);
-      border: 2px solid var(--primary-blue);
-      border-radius: 10px;
-      font-size: 15px;
-      font-weight: 700;
-      cursor: pointer;
-      transition: all 0.2s;
-      display: none;
-      font-family: 'Montserrat', sans-serif;
-    }
+    .error-state { text-align: center; padding: 24px 16px; }
+    .error-state .err-icon { font-size: 40px; margin-bottom: 10px; }
+    .error-state .err-title { font-weight: 800; color: var(--error-red); font-size: 15px; margin-bottom: 8px; }
+    .error-state .err-detail { font-size: 12px; color: #666; background: #fff5f5; border: 1px solid #f5c6cb; border-radius: 8px; padding: 10px; text-align: left; word-break: break-word; margin-bottom: 12px; font-family: monospace; }
+    .btn-retry { padding: 10px 24px; background: var(--primary-blue); color: white; border: none; border-radius: 8px; font-weight: 700; font-size: 14px; cursor: pointer; font-family: 'Montserrat', sans-serif; }
+    .btn-retry:active { transform: scale(0.96); }
+    .btn-load-more { width: calc(100% - 32px); margin: 0 16px 20px; padding: 14px; background: var(--white); color: var(--primary-blue); border: 2px solid var(--primary-blue); border-radius: 10px; font-size: 15px; font-weight: 700; cursor: pointer; transition: all 0.2s; display: none; font-family: 'Montserrat', sans-serif; }
     .btn-load-more:active { background: var(--light-blue); transform: scale(0.98); }
-    .btn-load-more:disabled { opacity: 0.6; cursor: not-allowed; }
-
-    /* Back Button */
-    .btn-back {
-      display: block;
-      width: calc(100% - 32px);
-      margin: 0 16px 20px;
-      padding: 14px;
-      background: var(--gray-bg);
-      color: var(--text-dark);
-      border: none;
-      border-radius: 10px;
-      font-size: 15px;
-      font-weight: 700;
-      text-align: center;
-      text-decoration: none;
-      transition: all 0.2s;
-      font-family: 'Montserrat', sans-serif;
-    }
+    .btn-back { display: block; width: calc(100% - 32px); margin: 0 16px 20px; padding: 14px; background: var(--gray-bg); color: var(--text-dark); border: none; border-radius: 10px; font-size: 15px; font-weight: 700; text-align: center; text-decoration: none; transition: all 0.2s; font-family: 'Montserrat', sans-serif; }
     .btn-back:active { transform: scale(0.98); }
-
-    .footer {
-      text-align: center;
-      padding: 20px 16px;
-      background: #e9ecef;
-      color: #6c757d;
-      font-size: 13px;
-      font-weight: 700;
-    }
+    .footer { text-align: center; padding: 20px 16px; background: #e9ecef; color: #6c757d; font-size: 13px; font-weight: 700; }
     .footer a { color: var(--primary-blue); text-decoration: none; }
   </style>
 </head>
 <body>
 
-<div class="container" id="mainContainer">
+<div class="container">
   <div class="header">
     <h1>Danh sách đăng ký</h1>
     <p>PICKLEBALL 100+ CHAMPIONSHIP 2026</p>
@@ -328,32 +95,24 @@
   </div>
 
   <div class="stats-bar">
-    <span id="totalTeamsText">Đang tải dữ liệu...</span>
+    <span id="totalTeamsText">Đang khởi tạo kết nối...</span>
     <span>🏆 2026</span>
   </div>
 
   <div class="action-bar">
-    <button class="btn-export" id="exportBtn" onclick="exportToImage()">
-      📸 Xuất ảnh danh sách
-    </button>
-    <button class="btn-refresh" onclick="fetchData(true)" title="Làm mới">
-      🔄
-    </button>
+    <button class="btn-export" id="exportBtn" onclick="exportToImage()">📸 Xuất ảnh danh sách</button>
+    <button class="btn-refresh" id="refreshBtn" onclick="fetchData(true)" title="Làm mới">🔄</button>
   </div>
 
   <div class="list-container" id="listContainer">
-    <div class="loading-state" id="loadingState">
+    <div class="loading-state">
       <div class="spinner"></div>
-      <p>Đang kết nối dữ liệu...</p>
-    </div>
-    <div class="empty-state" id="emptyState" style="display: none;">
-      <p style="font-size: 40px; margin-bottom: 10px;">📭</p>
-      <p>Chưa có đội nào đăng ký hoặc không tìm thấy kết quả.</p>
+      <p>Đang tải thư viện kết nối...</p>
     </div>
   </div>
 
   <button class="btn-load-more" id="loadMoreBtn" onclick="loadMore()">Xem thêm danh sách</button>
-  
+
   <a href="index.html" class="btn-back">← Quay lại trang Đăng ký</a>
 
   <div class="footer">
@@ -363,67 +122,128 @@
 
 <script>
   'use strict';
-  
+
   // ==========================================
-  // CẤU HÌNH SUPABASE
+  // CẤU HÌNH
   // ==========================================
   const SUPABASE_URL = 'https://mvefkcaqvjflrgmaybev.supabase.co';
   const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im12ZWZrY2FxdmpmbHJnbWF5YmV2Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODY2MDAzOTksImV4cCI6MjEwMjE3NjM5OX0.vCY4_JlSBqi6QRh7DYWAe42Ot-pChKaVSHn7DY2C34Q';
-  
-  const supabase = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+  const TABLE_NAME = 'registrations';
   const CURRENT_YEAR = 2026;
 
-  // ==========================================
-  // STATE MANAGEMENT
-  // ==========================================
+  let supabase = null;
   let currentPage = 0;
   const pageSize = 15;
   let isLoading = false;
   let hasMore = true;
   let searchQuery = '';
   let totalRecords = 0;
+  let orderColumn = 'id'; // sẽ tự dò nếu sai
 
   // ==========================================
-  // KHỞI TẠO
+  // BƯỚC 1: TẢI THƯ VIỆN VỚI CDN DỰ PHÒNG
+  // (Tránh lỗi trang đứng yên vì CDN bị chặn)
   // ==========================================
-  document.addEventListener('DOMContentLoaded', () => {
-    fetchData(true);
-    setupSearch();
-  });
-
-  // ==========================================
-  // TÌM KIẾM VỚI DEBOUNCE
-  // ==========================================
-  function setupSearch() {
-    const searchInput = document.getElementById('searchInput');
-    let timeoutId;
-    
-    searchInput.addEventListener('input', (e) => {
-      clearTimeout(timeoutId);
-      timeoutId = setTimeout(() => {
-        searchQuery = e.target.value.trim();
-        fetchData(true);
-      }, 500);
+  function loadScript(src) {
+    return new Promise((resolve, reject) => {
+      const s = document.createElement('script');
+      s.src = src;
+      s.onload = resolve;
+      s.onerror = () => reject(new Error('Không tải được: ' + src));
+      document.head.appendChild(s);
     });
   }
 
+  async function ensureSupabaseLib() {
+    if (window.supabase && window.supabase.createClient) return;
+    const cdns = [
+      'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2',
+      'https://unpkg.com/@supabase/supabase-js@2',
+      'https://cdnjs.cloudflare.com/ajax/libs/supabase-js/2.39.3/supabase.min.js'
+    ];
+    for (const url of cdns) {
+      try {
+        await loadScript(url);
+        if (window.supabase && window.supabase.createClient) return;
+      } catch (e) { /* thử CDN tiếp theo */ }
+    }
+    throw new Error('Không thể tải thư viện Supabase từ mọi CDN. Vui lòng kiểm tra mạng hoặc thử lại.');
+  }
+
   // ==========================================
-  // FETCH DATA TỪ SUPABASE
+  // BƯỚC 2: HIỂN THỊ LỖI CHI TIẾT TRÊN MÀN HÌNH
   // ==========================================
+  function showError(title, detail) {
+    document.getElementById('totalTeamsText').textContent = '❌ Lỗi kết nối';
+    document.getElementById('listContainer').innerHTML =
+      '<div class="error-state">' +
+      '<div class="err-icon">⚠️</div>' +
+      '<div class="err-title">' + escapeHtml(title) + '</div>' +
+      '<div class="err-detail">' + escapeHtml(detail || 'Không rõ nguyên nhân') + '</div>' +
+      '<button class="btn-retry" onclick="initApp()">🔄 Thử lại</button>' +
+      '</div>';
+    document.getElementById('loadMoreBtn').style.display = 'none';
+  }
+
+  // ==========================================
+  // BƯỚC 3: KHỞI ĐỘNG ỨNG DỤNG
+  // ==========================================
+  async function initApp() {
+    document.getElementById('listContainer').innerHTML =
+      '<div class="loading-state"><div class="spinner"></div><p>Đang tải thư viện kết nối...</p></div>';
+
+    try {
+      await ensureSupabaseLib();
+      supabase = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+      document.getElementById('listContainer').innerHTML =
+        '<div class="loading-state"><div class="spinner"></div><p>Đang kiểm tra kết nối...</p></div>';
+
+      // Test nhanh: đếm số bản ghi (head:true không lấy dữ liệu, rất nhanh)
+      const { count, error } = await supabase
+        .from(TABLE_NAME)
+        .select('*', { count: 'exact', head: true });
+
+      if (error) throw error;
+
+      if (count === 0) {
+        document.getElementById('totalTeamsText').textContent = 'Bảng đang trống (0 đội)';
+      }
+
+      await fetchData(true);
+    } catch (err) {
+      console.error(err);
+      let hint = '';
+      const msg = err.message || String(err);
+      if (/relation|does not exist|schema cache/i.test(msg)) {
+        hint = '\n→ Kiểm tra tên bảng "' + TABLE_NAME + '" trong Supabase Dashboard (Table Editor).';
+      }
+      if (/permission|row-level|policy|401|403/i.test(msg)) {
+        hint = '\n→ Bật chính sách RLS cho phép SELECT (xem hướng dẫn bên dưới code).';
+      }
+      showError('Không kết nối được Supabase', msg + hint);
+    }
+  }
+
+  // ==========================================
+  // BƯỚC 4: TẢI DỮ LIỆU (có timeout + tự dò cột)
+  // ==========================================
+  function withTimeout(promise, ms, label) {
+    return Promise.race([
+      promise,
+      new Promise((_, rej) => setTimeout(() => rej(new Error('Hết thời gian chờ (' + (ms/1000) + 's): ' + label + '. Kiểm tra mạng.')), ms))
+    ]);
+  }
+
   async function fetchData(reset = false) {
+    if (!supabase) { showError('Chưa khởi tạo được kết nối', 'Bấm "Thử lại" để bắt đầu lại.'); return; }
     if (isLoading) return;
     isLoading = true;
 
     if (reset) {
       currentPage = 0;
       hasMore = true;
-      document.getElementById('listContainer').innerHTML = `
-        <div class="loading-state" id="loadingState">
-          <div class="spinner"></div>
-          <p>Đang tìm kiếm...</p>
-        </div>
-      `;
-      document.getElementById('emptyState').style.display = 'none';
+      document.getElementById('listContainer').innerHTML =
+        '<div class="loading-state"><div class="spinner"></div><p>Đang tìm kiếm...</p></div>';
       document.getElementById('loadMoreBtn').style.display = 'none';
     } else {
       document.getElementById('loadMoreBtn').disabled = true;
@@ -431,34 +251,44 @@
     }
 
     try {
-      let query = supabase.from('registrations').select('*', { count: 'exact' });
-
-      if (searchQuery) {
-        query = query.or(`name1.ilike.%${searchQuery}%,name2.ilike.%${searchQuery}%,phone1.ilike.%${searchQuery}%,phone2.ilike.%${searchQuery}%`);
-      }
-
       const from = currentPage * pageSize;
       const to = from + pageSize - 1;
-      
-      const { data, error, count } = await query
-        .order('id', { ascending: false }) 
-        .range(from, to);
+
+      let data, error, count;
+
+      // Thử sắp xếp theo cột hiện tại; nếu cột không tồn tại thì tự fallback
+      try {
+        const res = await withTimeout(buildQuery().order(orderColumn, { ascending: false }).range(from, to), 12000, 'tải danh sách');
+        data = res.data; error = res.error; count = res.count;
+        if (error && /column .* does not exist/i.test(error.message)) {
+          // Fallback 1: created_at
+          orderColumn = 'created_at';
+          const res2 = await withTimeout(buildQuery().order(orderColumn, { ascending: false }).range(from, to), 12000, 'tải danh sách');
+          data = res2.data; error = res2.error; count = res2.count;
+          if (error && /column .* does not exist/i.test(error.message)) {
+            // Fallback 2: không sắp xếp
+            orderColumn = null;
+            const res3 = await withTimeout(buildQuery().range(from, to), 12000, 'tải danh sách');
+            data = res3.data; error = res3.error; count = res3.count;
+          }
+        }
+      } catch (e) { throw e; }
 
       if (error) throw error;
 
       totalRecords = count || 0;
       updateStats();
-
-      if (reset) {
-        document.getElementById('listContainer').innerHTML = '';
-      }
+      if (reset) document.getElementById('listContainer').innerHTML = '';
 
       if (data && data.length > 0) {
         renderCards(data);
         hasMore = data.length === pageSize;
       } else {
         if (reset) {
-          document.getElementById('emptyState').style.display = 'block';
+          document.getElementById('listContainer').innerHTML =
+            '<div class="empty-state"><p style="font-size:40px;margin-bottom:10px;">📭</p><p>' +
+            (searchQuery ? 'Không tìm thấy kết quả.' : 'Chưa có đội nào đăng ký.') +
+            '</p></div>';
         }
         hasMore = false;
       }
@@ -472,50 +302,46 @@
         loadMoreBtn.style.display = 'none';
       }
 
-    } catch (error) {
-      console.error('Lỗi khi tải dữ liệu:', error);
-      if (reset) {
-        document.getElementById('listContainer').innerHTML = `
-          <div class="empty-state">
-            <p style="font-size: 40px; margin-bottom: 10px;">⚠️</p>
-            <p>Không thể kết nối cơ sở dữ liệu.<br>Vui lòng kiểm tra lại kết nối mạng.</p>
-          </div>
-        `;
-      }
+    } catch (err) {
+      console.error('Lỗi tải dữ liệu:', err);
+      if (reset) showError('Không tải được dữ liệu', err.message || String(err));
     } finally {
       isLoading = false;
     }
   }
 
-  function loadMore() {
-    if (hasMore && !isLoading) {
-      currentPage++;
-      fetchData(false);
+  function buildQuery() {
+    let query = supabase.from(TABLE_NAME).select('*', { count: 'exact' });
+    if (searchQuery) {
+      query = query.or(
+        `name1.ilike.%${searchQuery}%,name2.ilike.%${searchQuery}%,phone1.ilike.%${searchQuery}%,phone2.ilike.%${searchQuery}%`
+      );
     }
+    return query;
+  }
+
+  function loadMore() {
+    if (hasMore && !isLoading) { currentPage++; fetchData(false); }
   }
 
   function updateStats() {
-    const text = searchQuery 
-      ? `Tìm thấy: ${totalRecords} kết quả` 
+    document.getElementById('totalTeamsText').textContent = searchQuery
+      ? `Tìm thấy: ${totalRecords} kết quả`
       : `Tổng số đội đã đăng ký: ${totalRecords}`;
-    document.getElementById('totalTeamsText').textContent = text;
   }
 
   // ==========================================
-  // RENDER GIAO DIỆN DANH SÁCH
+  // RENDER THẺ (giữ nguyên giao diện cũ)
   // ==========================================
   function renderCards(data) {
     const container = document.getElementById('listContainer');
-    
     data.forEach((item, index) => {
       const age1 = CURRENT_YEAR - parseInt(item.yob1 || CURRENT_YEAR);
       const age2 = CURRENT_YEAR - parseInt(item.yob2 || CURRENT_YEAR);
       const totalAge = parseInt(item.total_age || (age1 + age2));
-      
-      // Che số điện thoại trên giao diện web công khai để bảo mật
       const maskPhone = (phone) => {
-        if (!phone || phone.length < 10) return phone;
-        return phone.replace(/(\d{4})\d{3}(\d{3})/, '$1***$2');
+        if (!phone || String(phone).length < 10) return phone;
+        return String(phone).replace(/(\d{4})\d{3}(\d{3})/, '$1***$2');
       };
 
       const card = document.createElement('div');
@@ -523,159 +349,135 @@
       card.innerHTML = `
         <div class="card-header">
           <span class="team-id">Đội #${totalRecords - (currentPage * pageSize) - index}</span>
-          <span class="age-badge ${totalAge < 90 ? 'warning' : ''}">
-            👑 Tổng tuổi: ${totalAge}
-          </span>
+          <span class="age-badge ${totalAge < 90 ? 'warning' : ''}">👑 Tổng tuổi: ${totalAge}</span>
         </div>
-        
         <div class="player-row">
           <span class="player-icon">🎾</span>
           <div class="player-info">
-            <div class="player-name">
-              ${escapeHtml(item.name1)} 
+            <div class="player-name">${escapeHtml(item.name1)}
               <span class="gender-tag ${item.gender1 === 'Nam' ? 'nam' : 'nu'}">${item.gender1}</span>
             </div>
             <div class="player-detail">Năm sinh: ${item.yob1} (${age1} tuổi)</div>
           </div>
         </div>
-
         <div class="player-row">
           <span class="player-icon">🎾</span>
           <div class="player-info">
-            <div class="player-name">
-              ${escapeHtml(item.name2)} 
+            <div class="player-name">${escapeHtml(item.name2)}
               <span class="gender-tag ${item.gender2 === 'Nam' ? 'nam' : 'nu'}">${item.gender2}</span>
             </div>
             <div class="player-detail">Năm sinh: ${item.yob2} (${age2} tuổi)</div>
           </div>
         </div>
-
-        <div class="card-footer">
-          <span>📞</span>
-          <span>Liên hệ: ${maskPhone(item.phone1)} hoặc ${maskPhone(item.phone2)}</span>
-        </div>
+        <div class="card-footer"><span>📞</span><span>Liên hệ: ${maskPhone(item.phone1)} hoặc ${maskPhone(item.phone2)}</span></div>
       `;
       container.appendChild(card);
     });
   }
 
   function escapeHtml(text) {
-    if (!text) return '';
+    if (text === null || text === undefined) return '';
     const div = document.createElement('div');
-    div.appendChild(document.createTextNode(text));
+    div.appendChild(document.createTextNode(String(text)));
     return div.innerHTML;
   }
 
   // ==========================================
-  // CHỨC NĂNG XUẤT ẢNH DANH SÁCH (NEW)
+  // XUẤT ẢNH (tải html2canvas động khi bấm)
   // ==========================================
   async function exportToImage() {
+    if (!supabase) { showError('Chưa kết nối', 'Không thể xuất ảnh khi chưa có dữ liệu.'); return; }
     const btn = document.getElementById('exportBtn');
     const originalText = btn.innerHTML;
-    btn.innerHTML = '⏳ Đang tạo ảnh...';
+    btn.innerHTML = '⏳ Đang tải công cụ...';
     btn.disabled = true;
 
     try {
-      // 1. Lấy TẤT CẢ dữ liệu (không phân trang) để xuất báo cáo đầy đủ
-      const { data, error } = await supabase
-        .from('registrations')
-        .select('*')
-        .order('id', { ascending: false });
-
-      if (error) throw error;
-
-      if (!data || data.length === 0) {
-        alert('Không có dữ liệu để xuất ảnh!');
-        return;
+      if (!window.html2canvas) {
+        await loadScript('https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js');
+        if (!window.html2canvas) await loadScript('https://unpkg.com/html2canvas@1.4.1/dist/html2canvas.min.js');
       }
+      if (!window.html2canvas) throw new Error('Không tải được html2canvas');
 
-      // 2. Tạo một container ẩn, định dạng đẹp riêng cho việc chụp ảnh
+      btn.innerHTML = '⏳ Đang tạo ảnh...';
+
+      const { data, error } = await supabase.from(TABLE_NAME).select('*');
+      if (error) throw error;
+      if (!data || data.length === 0) { alert('Không có dữ liệu để xuất ảnh!'); return; }
+
+      // Sắp xếp lại theo id giảm dần nếu có
+      try { data.sort((a, b) => (b.id || 0) - (a.id || 0)); } catch (e) {}
+
       const exportDiv = document.createElement('div');
-      exportDiv.style.cssText = `
-        position: absolute;
-        left: -9999px;
-        top: 0;
-        width: 480px;
-        background: #ffffff;
-        padding: 24px 20px;
-        font-family: 'Montserrat', sans-serif;
-        color: #333333;
-        line-height: 1.5;
-      `;
+      exportDiv.style.cssText = 'position:absolute;left:-9999px;top:0;width:480px;background:#ffffff;padding:24px 20px;font-family:Montserrat,sans-serif;color:#333;line-height:1.5;';
 
-      // Header của ảnh xuất
       let html = `
-        <div style="text-align: center; border-bottom: 3px solid #0056b3; padding-bottom: 15px; margin-bottom: 20px;">
-          <h2 style="color: #0056b3; margin: 0; font-size: 22px; font-weight: 800; text-transform: uppercase;">Danh sách đăng ký</h2>
-          <p style="margin: 8px 0 0; font-size: 15px; font-weight: 600; color: #28a745;">PICKLEBALL 100+ CHAMPIONSHIP 2026</p>
-          <p style="margin: 10px 0 0; font-size: 13px; color: #666;">Tổng số đội: <strong>${data.length}</strong> | Ngày xuất: ${new Date().toLocaleDateString('vi-VN')}</p>
-        </div>
-      `;
+        <div style="text-align:center;border-bottom:3px solid #0056b3;padding-bottom:15px;margin-bottom:20px;">
+          <h2 style="color:#0056b3;margin:0;font-size:22px;font-weight:800;text-transform:uppercase;">Danh sách đăng ký</h2>
+          <p style="margin:8px 0 0;font-size:15px;font-weight:600;color:#28a745;">PICKLEBALL 100+ CHAMPIONSHIP 2026</p>
+          <p style="margin:10px 0 0;font-size:13px;color:#666;">Tổng số đội: <strong>${data.length}</strong> | Ngày xuất: ${new Date().toLocaleDateString('vi-VN')}</p>
+        </div>`;
 
-      // Render từng đội (HIỆN ĐẦY ĐỦ SĐT THẬT để BTC đối chiếu)
       data.forEach((item, index) => {
         const age1 = CURRENT_YEAR - parseInt(item.yob1 || CURRENT_YEAR);
         const age2 = CURRENT_YEAR - parseInt(item.yob2 || CURRENT_YEAR);
         const totalAge = parseInt(item.total_age || (age1 + age2));
-        
         html += `
-          <div style="border: 1px solid #e9ecef; border-left: 4px solid #28a745; border-radius: 8px; padding: 14px; margin-bottom: 14px; background: #fff;">
-            <div style="display: flex; justify-content: space-between; margin-bottom: 10px; border-bottom: 1px dashed #ccc; padding-bottom: 8px;">
-              <span style="font-size: 12px; font-weight: 700; color: #888; text-transform: uppercase;">ĐỘI #${index + 1}</span>
-              <span style="font-size: 13px; font-weight: 800; color: #0056b3; background: #e3f2fd; padding: 2px 8px; border-radius: 12px;">Tổng tuổi: ${totalAge}</span>
+          <div style="border:1px solid #e9ecef;border-left:4px solid #28a745;border-radius:8px;padding:14px;margin-bottom:14px;background:#fff;">
+            <div style="display:flex;justify-content:space-between;margin-bottom:10px;border-bottom:1px dashed #ccc;padding-bottom:8px;">
+              <span style="font-size:12px;font-weight:700;color:#888;text-transform:uppercase;">ĐỘI #${index + 1}</span>
+              <span style="font-size:13px;font-weight:800;color:#0056b3;background:#e3f2fd;padding:2px 8px;border-radius:12px;">Tổng tuổi: ${totalAge}</span>
             </div>
-            <div style="font-size: 14px; margin-bottom: 6px; font-weight: 600;">
-              🎾 VĐV 1: ${item.name1} <span style="font-size: 12px; font-weight: 400; color: #666;">(${item.gender1}, SN: ${item.yob1})</span>
-            </div>
-            <div style="font-size: 14px; margin-bottom: 8px; font-weight: 600;">
-              🎾 VĐV 2: ${item.name2} <span style="font-size: 12px; font-weight: 400; color: #666;">(${item.gender2}, SN: ${item.yob2})</span>
-            </div>
-            <div style="font-size: 13px; color: #0056b3; font-weight: 600; background: #f8f9fa; padding: 8px; border-radius: 6px;">
-              📞 Liên hệ: ${item.phone1} ${item.phone2 !== item.phone1 ? 'hoặc ' + item.phone2 : ''}
-            </div>
-          </div>
-        `;
+            <div style="font-size:14px;margin-bottom:6px;font-weight:600;">🎾 VĐV 1: ${item.name1} <span style="font-size:12px;font-weight:400;color:#666;">(${item.gender1}, SN: ${item.yob1})</span></div>
+            <div style="font-size:14px;margin-bottom:8px;font-weight:600;">🎾 VĐV 2: ${item.name2} <span style="font-size:12px;font-weight:400;color:#666;">(${item.gender2}, SN: ${item.yob2})</span></div>
+            <div style="font-size:13px;color:#0056b3;font-weight:600;background:#f8f9fa;padding:8px;border-radius:6px;">📞 Liên hệ: ${item.phone1}${item.phone2 !== item.phone1 ? ' hoặc ' + item.phone2 : ''}</div>
+          </div>`;
       });
 
-      // Footer của ảnh xuất
       html += `
-        <div style="text-align: center; margin-top: 24px; padding-top: 16px; border-top: 2px dashed #ccc;">
-          <p style="font-size: 13px; color: #666; margin-bottom: 4px;">Xác nhận bởi Ban Tổ Chức</p>
-          <p style="font-size: 15px; font-weight: 800; color: #0056b3; text-transform: uppercase;">PICKLEBALL 100+ CHAMPIONSHIP</p>
-        </div>
-      `;
+        <div style="text-align:center;margin-top:24px;padding-top:16px;border-top:2px dashed #ccc;">
+          <p style="font-size:13px;color:#666;margin-bottom:4px;">Xác nhận bởi Ban Tổ Chức</p>
+          <p style="font-size:15px;font-weight:800;color:#0056b3;text-transform:uppercase;">PICKLEBALL 100+ CHAMPIONSHIP</p>
+        </div>`;
 
       exportDiv.innerHTML = html;
       document.body.appendChild(exportDiv);
 
-      // 3. Sử dụng html2canvas để chụp lại container ẩn này
-      const canvas = await html2canvas(exportDiv, {
-        scale: 2, // Độ phân giải cao (Retina)
-        useCORS: true,
-        backgroundColor: '#ffffff',
-        logging: false,
-        windowWidth: 480
-      });
-
-      // 4. Tạo link tải xuống
+      const canvas = await window.html2canvas(exportDiv, { scale: 2, useCORS: true, backgroundColor: '#ffffff', logging: false, windowWidth: 480 });
       const link = document.createElement('a');
-      const timestamp = new Date().toISOString().slice(0,10).replace(/-/g, '');
-      link.download = `Danh_Sach_Pickleball_100_${timestamp}.png`;
+      link.download = 'Danh_Sach_Pickleball_100_' + new Date().toISOString().slice(0,10).replace(/-/g,'') + '.png';
       link.href = canvas.toDataURL('image/png');
       link.click();
-
-      // 5. Dọn dẹp
       document.body.removeChild(exportDiv);
       alert('✅ Đã xuất ảnh danh sách thành công!');
 
     } catch (err) {
       console.error('Lỗi xuất ảnh:', err);
-      alert('❌ Không thể xuất ảnh. Vui lòng kiểm tra kết nối và thử lại.');
+      alert('❌ Lỗi xuất ảnh: ' + (err.message || err));
     } finally {
       btn.innerHTML = originalText;
       btn.disabled = false;
     }
   }
+
+  // ==========================================
+  // TÌM KIẾM + KHỞI ĐỘNG
+  // ==========================================
+  function setupSearch() {
+    let timeoutId;
+    document.getElementById('searchInput').addEventListener('input', (e) => {
+      clearTimeout(timeoutId);
+      timeoutId = setTimeout(() => {
+        searchQuery = e.target.value.trim();
+        fetchData(true);
+      }, 500);
+    });
+  }
+
+  document.addEventListener('DOMContentLoaded', () => {
+    setupSearch();
+    initApp();
+  });
 </script>
 
 </body>
