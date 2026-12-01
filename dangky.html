@@ -5,7 +5,6 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
   <title>Đăng ký giải PICKLEBALL 100+ CHAMPIONSHIP</title>
   <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;600;700;800&display=swap" rel="stylesheet">
-  <!-- ❌ BỎ CDN Supabase - dùng REST API trực tiếp -->
   <style>
     :root {
       --primary-blue: #0056b3;
@@ -67,6 +66,11 @@
       padding-right: 32px; -webkit-appearance: none; appearance: none;
     }
     .form-group input:focus, .form-group select:focus { outline: none; border-color: var(--primary-blue); }
+    
+    /* ✨ NÂNG CẤP: Hiển thị tuổi cạnh tiêu đề năm sinh */
+    .age-inline { color: #999; font-weight: 800; font-size: 12px; margin-left: 6px; transition: color .2s ease; }
+    .age-inline.has-age { color: #003366; }
+    
     .gender-group { display: flex; gap: 12px; margin-top: 5px; }
     .gender-label {
       flex: 1; display: flex; align-items: center; justify-content: center; gap: 8px;
@@ -157,7 +161,7 @@
           <div class="error-text" id="err-gender1">Vui lòng chọn giới tính</div>
         </div>
         <div class="form-group">
-          <label class="field-label">Năm sinh *</label>
+          <label class="field-label">Năm sinh * <span class="age-inline" id="age_1">→ Tuổi: --</span></label>
           <select id="yob1">
             <option value="">-- Chọn năm sinh --</option>
           </select>
@@ -193,7 +197,7 @@
           <div class="error-text" id="err-gender2">Vui lòng chọn giới tính</div>
         </div>
         <div class="form-group">
-          <label class="field-label">Năm sinh *</label>
+          <label class="field-label">Năm sinh * <span class="age-inline" id="age_2">→ Tuổi: --</span></label>
           <select id="yob2">
             <option value="">-- Chọn năm sinh --</option>
           </select>
@@ -290,7 +294,6 @@
 <script>
   'use strict';
   
-  // ✅ CẤU HÌNH SUPABASE REST API (không cần library)
   const SUPABASE_URL = 'https://mvefkcaqvjflrgmaybev.supabase.co';
   const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im12ZWZrY2FxdmpmbHJnbWF5YmV2Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODY2MDAzOTksImV4cCI6MjEwMjE3NjM5OX0.vCY4_JlSBqi6QRh7DYWAe42Ot-pChKaVSHn7DY2C34Q';
   const API_BASE = SUPABASE_URL + '/rest/v1/registrations';
@@ -306,7 +309,6 @@
   let currentEditId = null;
   let isAutoUpdating = false;
 
-  // ✅ HEADERS CHUNG CHO REST API
   function getApiHeaders(prefer) {
     var headers = {
       'apikey': SUPABASE_ANON_KEY,
@@ -327,7 +329,25 @@
   }
 
   // ==========================================
-  // DROPDOWN NĂM SINH - HOẠT ĐỘNG ĐỘC LẬP
+  // ✨ NÂNG CẤP: Hàm cập nhật tuổi hiển thị cạnh tiêu đề năm sinh
+  // ==========================================
+  function updateAgeDisplay(playerNum) {
+    var sel = document.getElementById('yob' + playerNum);
+    var el = document.getElementById('age_' + playerNum);
+    if (!sel || !el) return;
+    var yob = sel.value;
+    if (yob) {
+      var age = CURRENT_YEAR - parseInt(yob, 10);
+      el.textContent = '→ Tuổi: ' + age;
+      el.classList.add('has-age');
+    } else {
+      el.textContent = '→ Tuổi: --';
+      el.classList.remove('has-age');
+    }
+  }
+
+  // ==========================================
+  // DROPDOWN NĂM SINH
   // ==========================================
   function populateYearDropdown(playerNum, gender) {
     var select = document.getElementById('yob' + playerNum);
@@ -356,6 +376,9 @@
         else select.value = "";
       }
     }
+    
+    // ✨ Cập nhật tuổi sau khi rebuild dropdown
+    updateAgeDisplay(playerNum);
   }
 
   function initYearDropdowns() {
@@ -443,6 +466,10 @@
       totalAge = (CURRENT_YEAR - parseInt(yob1, 10)) + (CURRENT_YEAR - parseInt(yob2, 10));
     }
     document.getElementById('totalAgeDisplay').textContent = totalAge;
+    
+    // ✨ Cập nhật tuổi hiển thị cạnh tiêu đề năm sinh
+    updateAgeDisplay(1);
+    updateAgeDisplay(2);
 
     var commitmentBox = document.getElementById('commitmentBox');
     var submitBtn = document.getElementById('submitBtn');
@@ -511,7 +538,6 @@
     document.getElementById('lookupModal').style.display = 'none';
   }
 
-  // ✅ SEARCH BẰNG REST API
   async function searchRegistration() {
     var phone = document.getElementById('lookupPhone').value.trim();
     if (!isValidPhone(phone)) { showLookupError('Số điện thoại không hợp lệ'); return; }
@@ -519,19 +545,10 @@
 
     try {
       var url = API_BASE + '?or=(phone1.eq.' + phone + ',phone2.eq.' + phone + ')&limit=1';
-      var res = await fetch(url, {
-        method: 'GET',
-        headers: getApiHeaders()
-      });
-      
+      var res = await fetch(url, { method: 'GET', headers: getApiHeaders() });
       if (!res.ok) throw new Error('HTTP ' + res.status);
-      
       var data = await res.json();
-      
-      if (!data || data.length === 0) {
-        showLookupError('Không tìm thấy thông tin.');
-        return;
-      }
+      if (!data || data.length === 0) { showLookupError('Không tìm thấy thông tin.'); return; }
 
       tempSearchData = data[0];
       currentEditId = tempSearchData.id;
@@ -582,6 +599,8 @@
     updateGenderLabel(pn, gender);
     populateYearDropdown(pn, gender);
     document.getElementById('yob' + pn).value = yob;
+    // ✨ Cập nhật tuổi sau khi set value
+    updateAgeDisplay(pn);
   }
 
   function completeLoad() {
@@ -611,20 +630,25 @@
     document.getElementById('confirmModalHeader').textContent = isUpdate ? 'XÁC NHẬN CẬP NHẬT' : 'XÁC NHẬN ĐĂNG KÝ';
     var g1 = document.getElementById('gender1').value;
     var g2 = document.getElementById('gender2').value;
+    var yob1 = document.getElementById('yob1').value;
+    var yob2 = document.getElementById('yob2').value;
+    var age1 = yob1 ? (CURRENT_YEAR - parseInt(yob1, 10)) : 0;
+    var age2 = yob2 ? (CURRENT_YEAR - parseInt(yob2, 10)) : 0;
+    
     var data = {
       name1: document.getElementById('name1').value.trim().toUpperCase(),
-      gender1: g1, yob1: document.getElementById('yob1').value,
+      gender1: g1, yob1: yob1, age1: age1,
       phone1: document.getElementById('phone1').value.trim(),
       name2: document.getElementById('name2').value.trim().toUpperCase(),
-      gender2: g2, yob2: document.getElementById('yob2').value,
+      gender2: g2, yob2: yob2, age2: age2,
       phone2: document.getElementById('phone2').value.trim(),
       totalAge: document.getElementById('totalAgeDisplay').textContent
     };
     document.getElementById('modalBody').innerHTML = 
-      '<div class="modal-row"><strong>VĐV 1:</strong> <span>' + escapeHtml(data.name1) + ' (' + escapeHtml(data.gender1) + ', SN: ' + escapeHtml(data.yob1) + ')</span></div>' +
+      '<div class="modal-row"><strong>VĐV 1:</strong> <span>' + escapeHtml(data.name1) + ' (' + escapeHtml(data.gender1) + ', SN: ' + escapeHtml(data.yob1) + ' - ' + data.age1 + 't)</span></div>' +
       '<div class="modal-row"><strong>SĐT 1:</strong> <span>' + escapeHtml(data.phone1) + '</span></div>' +
       '<div style="margin: 8px 0; border-top: 1px dashed #ccc;"></div>' +
-      '<div class="modal-row"><strong>VĐV 2:</strong> <span>' + escapeHtml(data.name2) + ' (' + escapeHtml(data.gender2) + ', SN: ' + escapeHtml(data.yob2) + ')</span></div>' +
+      '<div class="modal-row"><strong>VĐV 2:</strong> <span>' + escapeHtml(data.name2) + ' (' + escapeHtml(data.gender2) + ', SN: ' + escapeHtml(data.yob2) + ' - ' + data.age2 + 't)</span></div>' +
       '<div class="modal-row"><strong>SĐT 2:</strong> <span>' + escapeHtml(data.phone2) + '</span></div>' +
       '<div style="margin: 8px 0; border-top: 1px dashed #ccc;"></div>' +
       '<div class="modal-row" style="color: var(--primary-blue); font-weight: 700;"><strong>Tổng tuổi:</strong> <span>' + escapeHtml(data.totalAge) + ' tuổi</span></div>';
@@ -655,13 +679,15 @@
     });
     populateYearDropdown(1, null);
     populateYearDropdown(2, null);
+    // ✨ Reset tuổi hiển thị
+    updateAgeDisplay(1);
+    updateAgeDisplay(2);
     currentEditId = null;
     tempSearchData = null;
     document.getElementById('submitBtn').disabled = false;
     document.getElementById('submitBtn').style.display = 'none';
   }
 
-  // ✅ SUBMIT BẰNG REST API (KHÔNG CẦN SUPABASE JS CLIENT)
   async function submitToSupabase() {
     closeModal();
     document.getElementById('loadingMsg').style.display = 'block';
@@ -681,14 +707,11 @@
 
     try {
       var url, method, body;
-      
       if (currentEditId) {
-        // UPDATE
         url = API_BASE + '?id=eq.' + currentEditId;
         method = 'PATCH';
         body = JSON.stringify(data);
       } else {
-        // INSERT
         url = API_BASE;
         method = 'POST';
         body = JSON.stringify([data]);
@@ -711,7 +734,6 @@
         showAlert('🎉 Đăng ký thành công!');
       }
       resetFormCompletely();
-      
     } catch (error) {
       console.error('Lỗi:', error);
       showAlert('❌ Lỗi: ' + error.message);
@@ -721,11 +743,13 @@
     }
   }
 
-  // KHỞI TẠO
   function boot() {
     console.log('🚀 Booting app...');
     initYearDropdowns();
     setupGenderListeners();
+    // ✨ Khởi tạo tuổi hiển thị ban đầu
+    updateAgeDisplay(1);
+    updateAgeDisplay(2);
     console.log('✅ App booted. Dropdown options:', document.getElementById('yob1').options.length);
   }
 
