@@ -28,7 +28,10 @@
     .team-card.editing { border-left-color:var(--warning); box-shadow:0 0 0 2px var(--warning); }
     @keyframes fadeIn { from{opacity:0;transform:translateY(10px);} to{opacity:1;transform:translateY(0);} }
     .card-header { display:flex; justify-content:space-between; align-items:center; margin-bottom:12px; padding-bottom:10px; border-bottom:1px dashed #d1d9e6; }
+    .team-id-group { display:flex; align-items:center; gap:8px; }
     .team-id { font-size:12px; font-weight:700; color:#888; text-transform:uppercase; }
+    .btn-edit { background:var(--primary-blue); color:#fff; border:none; border-radius:6px; padding:5px 10px; font-size:11px; font-weight:700; cursor:pointer; font-family:'Montserrat',sans-serif; }
+    .btn-edit:active { transform:scale(.95); }
     .age-badge { background:var(--primary-blue); color:#fff; font-size:12px; font-weight:800; padding:4px 10px; border-radius:20px; }
     .age-badge.warning { background:var(--error-red); }
     .player-row { display:flex; gap:10px; margin-bottom:10px; font-size:14px; align-items:flex-start; }
@@ -38,9 +41,6 @@
     .gender-tag { padding:2px 6px; border-radius:4px; font-size:11px; font-weight:700; margin-left:6px; }
     .gender-tag.nam { background:#e3f2fd; color:#0056b3; } .gender-tag.nu { background:#fce4ec; color:#c2185b; }
     .card-footer { margin-top:12px; padding-top:10px; border-top:1px solid #f0f0f0; font-size:12px; color:#666; }
-    .btn-edit { position:absolute; top:12px; right:12px; background:var(--primary-blue); color:#fff; border:none; border-radius:6px; padding:6px 10px; font-size:11px; font-weight:700; cursor:pointer; font-family:'Montserrat',sans-serif; }
-    .btn-edit:active { transform:scale(.95); }
-    .btn-edit.saving { background:#888; cursor:not-allowed; }
     .loading-state, .empty-state { text-align:center; padding:40px 20px; color:#888; }
     .spinner { width:40px; height:40px; border:4px solid var(--light-blue); border-top:4px solid var(--primary-blue); border-radius:50%; animation:spin 1s linear infinite; margin:0 auto 16px; }
     @keyframes spin { to { transform:rotate(360deg); } }
@@ -61,10 +61,25 @@
     .btn-save { flex:1; padding:8px; background:var(--accent-green); color:#fff; border:none; border-radius:6px; font-size:12px; font-weight:700; cursor:pointer; font-family:'Montserrat',sans-serif; }
     .btn-save:disabled { background:#ccc; cursor:not-allowed; }
     .btn-cancel { flex:1; padding:8px; background:#e9ecef; color:#333; border:none; border-radius:6px; font-size:12px; font-weight:700; cursor:pointer; font-family:'Montserrat',sans-serif; }
+    .btn-delete { flex:1; padding:8px; background:var(--error-red); color:#fff; border:none; border-radius:6px; font-size:12px; font-weight:700; cursor:pointer; font-family:'Montserrat',sans-serif; }
+    .btn-delete:disabled { background:#ccc; cursor:not-allowed; }
     .edit-error { color:var(--error-red); font-size:11px; font-weight:700; margin-top:6px; display:none; }
     .toast { position:fixed; top:20px; left:50%; transform:translateX(-50%); background:var(--accent-green); color:#fff; padding:10px 18px; border-radius:8px; font-size:13px; font-weight:700; z-index:9999; box-shadow:0 4px 12px rgba(0,0,0,.2); animation:slideIn .3s ease; }
     .toast.error { background:var(--error-red); }
     @keyframes slideIn { from{opacity:0;transform:translate(-50%,-20px);} to{opacity:1;transform:translate(-50%,0);} }
+    /* Confirm Modal */
+    .modal-overlay { position:fixed; top:0; left:0; width:100%; height:100%; background:rgba(0,0,0,.5); display:none; justify-content:center; align-items:center; z-index:10000; padding:16px; }
+    .modal-overlay.show { display:flex; }
+    .modal-box { background:#fff; border-radius:14px; padding:24px 20px; max-width:340px; width:100%; text-align:center; box-shadow:0 10px 30px rgba(0,0,0,.3); animation:modalIn .25s ease; }
+    @keyframes modalIn { from{opacity:0;transform:scale(.9);} to{opacity:1;transform:scale(1);} }
+    .modal-icon { font-size:48px; margin-bottom:10px; }
+    .modal-title { font-size:16px; font-weight:800; color:var(--text-dark); margin-bottom:8px; }
+    .modal-msg { font-size:13px; color:#666; margin-bottom:18px; line-height:1.5; }
+    .modal-actions { display:flex; gap:10px; }
+    .modal-btn { flex:1; padding:11px; border:none; border-radius:8px; font-weight:700; font-size:14px; cursor:pointer; font-family:'Montserrat',sans-serif; }
+    .modal-btn.cancel { background:#e9ecef; color:#333; }
+    .modal-btn.confirm { background:var(--error-red); color:#fff; }
+    .modal-btn:active { transform:scale(.96); }
   </style>
 </head>
 <body>
@@ -88,6 +103,19 @@
   <div class="footer"><a href="https://www.facebook.com/RITA.LamDong" target="_blank" rel="noopener">LY DUNG RITA</a></div>
 </div>
 
+<!-- Modal xác nhận xóa -->
+<div class="modal-overlay" id="deleteModal">
+  <div class="modal-box">
+    <div class="modal-icon">⚠️</div>
+    <div class="modal-title">XÁC NHẬN XÓA ĐỘI</div>
+    <div class="modal-msg" id="deleteMsg">Bạn có chắc chắn muốn xóa đội này không? Hành động này không thể hoàn tác.</div>
+    <div class="modal-actions">
+      <button class="modal-btn cancel" onclick="closeDeleteModal()">Hủy</button>
+      <button class="modal-btn confirm" id="btnConfirmDelete" onclick="confirmDelete()">🗑️ Xóa</button>
+    </div>
+  </div>
+</div>
+
 <script>
 'use strict';
 
@@ -101,9 +129,8 @@ const CURRENT_YEAR = 2026;
 
 let currentPage = 0, pageSize = 15, isLoading = false, hasMore = true;
 let totalRecords = 0, orderColumn = 'id';
-let editingId = null; // ID đang được sửa
-let editData = null;  // Dữ liệu tạm khi đang sửa
-let allData = [];      // Cache dữ liệu đã tải
+let editingId = null, editData = null, pendingDeleteId = null;
+let allData = [];
 
 // ==========================================
 // REST API HELPER
@@ -134,7 +161,7 @@ async function sbRequest(method, params = {}, body = null) {
 
 async function sbGet(params) {
   const p = { ...params, select: '*' };
-  if (orderColumn) p.order = orderColumn + '.desc';
+  if (orderColumn) p.order = orderColumn + '.asc'; // TĂNG DẦN
   return sbRequest('GET', p);
 }
 
@@ -142,8 +169,12 @@ async function sbUpdate(id, data) {
   return sbRequest('PATCH', { id: 'eq.' + id }, data);
 }
 
+async function sbDelete(id) {
+  return sbRequest('DELETE', { id: 'eq.' + id });
+}
+
 // ==========================================
-// TOAST THÔNG BÁO
+// TOAST
 // ==========================================
 function showToast(msg, isError = false) {
   const t = document.createElement('div');
@@ -152,6 +183,52 @@ function showToast(msg, isError = false) {
   document.body.appendChild(t);
   setTimeout(() => { t.style.opacity = '0'; t.style.transition = 'opacity .3s'; }, 2000);
   setTimeout(() => t.remove(), 2400);
+}
+
+// ==========================================
+// MODAL XÓA
+// ==========================================
+function openDeleteModal(id, teamName) {
+  pendingDeleteId = id;
+  document.getElementById('deleteMsg').textContent = `Bạn có chắc chắn muốn xóa đội "${teamName}" không? Hành động này không thể hoàn tác.`;
+  document.getElementById('deleteModal').classList.add('show');
+}
+
+function closeDeleteModal() {
+  document.getElementById('deleteModal').classList.remove('show');
+  pendingDeleteId = null;
+}
+
+async function confirmDelete() {
+  if (!pendingDeleteId) return;
+  const id = pendingDeleteId;
+  const btn = document.getElementById('btnConfirmDelete');
+  btn.disabled = true; btn.textContent = '⏳ Đang xóa...';
+
+  try {
+    await sbDelete(id);
+    // Xóa khỏi cache
+    allData = allData.filter(x => x.id !== id);
+    // Xóa card khỏi DOM
+    const card = document.getElementById('card-' + id);
+    if (card) {
+      card.style.transition = 'opacity .3s, transform .3s';
+      card.style.opacity = '0';
+      card.style.transform = 'translateX(-30px)';
+      setTimeout(() => card.remove(), 300);
+    }
+    totalRecords = Math.max(0, totalRecords - 1);
+    updateStats();
+    closeDeleteModal();
+    showToast('✅ Đã xóa đội thành công!');
+    // Nếu đang sửa đội bị xóa thì đóng form
+    if (editingId === id) { editingId = null; editData = null; }
+  } catch (err) {
+    console.error(err);
+    showToast('❌ Lỗi khi xóa: ' + err.message, true);
+  } finally {
+    btn.disabled = false; btn.textContent = '🗑️ Xóa';
+  }
 }
 
 // ==========================================
@@ -168,7 +245,7 @@ function showError(title, detail) {
 }
 
 // ==========================================
-// TẢI DỮ LIỆU
+// TẢI DỮ LIỆU (TĂNG DẦN)
 // ==========================================
 async function fetchData(reset = false) {
   if (isLoading) return;
@@ -216,7 +293,7 @@ async function fetchData(reset = false) {
     console.error(err);
     let hint = '';
     if (/Failed to fetch|NetworkError/i.test(err.message)) hint = '\n→ Máy không có mạng hoặc Supabase đang bị chặn.';
-    if (/permission|policy|401|403/i.test(err.message)) hint = '\n→ Cần bật policy SELECT/UPDATE trên Supabase.';
+    if (/permission|policy|401|403/i.test(err.message)) hint = '\n→ Cần bật policy SELECT/UPDATE/DELETE trên Supabase.';
     if (/relation .* does not exist|Could not find/i.test(err.message)) hint = '\n→ Sai tên bảng "' + TABLE + '".';
     if (reset) showError('Không tải được dữ liệu', err.message + hint);
   } finally { isLoading = false; }
@@ -228,11 +305,13 @@ function updateStats() {
 }
 
 // ==========================================
-// RENDER THẺ (hỗ trợ cả chế độ xem và sửa)
+// RENDER THẺ (thứ tự tăng dần)
 // ==========================================
 function renderCards(data) {
   const c = document.getElementById('listContainer');
+  // Tính số thứ tự tăng dần dựa trên vị trí trong toàn bộ danh sách
   data.forEach((item, index) => {
+    const seqNum = currentPage * pageSize + index + 1; // 1, 2, 3, ...
     const age1 = CURRENT_YEAR - (parseInt(item.yob1) || CURRENT_YEAR);
     const age2 = CURRENT_YEAR - (parseInt(item.yob2) || CURRENT_YEAR);
     const totalAge = parseInt(item.total_age) || (age1 + age2);
@@ -240,18 +319,20 @@ function renderCards(data) {
     card.className = 'team-card';
     card.id = 'card-' + item.id;
     card.dataset.id = item.id;
-    card.innerHTML = buildCardHTML(item, age1, age2, totalAge, index);
+    card.innerHTML = buildCardHTML(item, age1, age2, totalAge, seqNum);
     c.appendChild(card);
   });
 }
 
-function buildCardHTML(item, age1, age2, totalAge, index) {
+function buildCardHTML(item, age1, age2, totalAge, seqNum) {
   const mask = p => p && String(p).length >= 10 ? String(p).replace(/(\d{4})\d{3}(\d{3})/, '$1***$2') : p;
   return `
-    <button class="btn-edit" onclick="startEdit(${item.id})">✏️ Sửa</button>
     <div class="card-header">
-      <span class="team-id">Đội #${totalRecords - (currentPage * pageSize) - index}</span>
-      <span class="age-badge ${totalAge < 90 ? 'warning' : ''}">👑 Tổng tuổi: ${totalAge}</span>
+      <div class="team-id-group">
+        <span class="team-id">Đội #${seqNum}</span>
+        <button class="btn-edit" onclick="startEdit(${item.id})">✏️ Sửa</button>
+      </div>
+      <span class="age-badge ${totalAge < 90 ? 'warning' : ''}">👑 ${totalAge} tuổi</span>
     </div>
     <div class="player-row"><span>🎾</span><div class="player-info">
       <div class="player-name">${escapeHtml(item.name1)}<span class="gender-tag ${item.gender1 === 'Nam' ? 'nam' : 'nu'}">${item.gender1}</span></div>
@@ -284,8 +365,9 @@ function startEdit(id) {
   formEl.style.display = 'block';
   formEl.innerHTML = buildEditFormHTML(item);
 
-  // Ẩn nút Sửa
-  card.querySelector('.btn-edit').style.display = 'none';
+  // Ẩn nút Sửa trong header
+  const editBtn = card.querySelector('.btn-edit');
+  if (editBtn) editBtn.style.display = 'none';
   formEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
 }
 
@@ -294,12 +376,13 @@ function buildEditFormHTML(item) {
     <option value="Nam" ${val === 'Nam' ? 'selected' : ''}>Nam</option>
     <option value="Nữ" ${val === 'Nữ' ? 'selected' : ''}>Nữ</option>`;
   const yearOptions = (val, gender) => {
-    const min = gender === 'Nam' ? 1955 : 1955;
+    const min = 1955;
     const max = gender === 'Nam' ? 1986 : 1987;
     let html = '<option value="">-- Chọn năm sinh --</option>';
     for (let y = max; y >= min; y--) html += `<option value="${y}" ${y == val ? 'selected' : ''}>${y}</option>`;
     return html;
   };
+  const teamName = (item.name1 || '') + ' & ' + (item.name2 || '');
   return `
     <div class="edit-form">
       <div class="edit-row"><label>VĐV 1 - Họ tên *</label>
@@ -321,6 +404,7 @@ function buildEditFormHTML(item) {
       <div id="editTotalAge" style="text-align:center;font-weight:800;color:var(--primary-blue);font-size:18px;margin:6px 0;">Tổng tuổi: ${item.total_age || 0}</div>
       <div id="editError" class="edit-error"></div>
       <div class="edit-actions">
+        <button class="btn-delete" onclick="requestDelete(${item.id}, '${escapeHtml(teamName).replace(/'/g, "\\'")}')">🗑️ Xóa đội</button>
         <button class="btn-cancel" onclick="cancelEdit(${item.id})">Hủy</button>
         <button class="btn-save" id="btnSave-${item.id}" onclick="saveEdit(${item.id})">💾 Lưu</button>
       </div>
@@ -359,8 +443,13 @@ function cancelEdit(id) {
   const card = document.getElementById('card-' + id);
   card.classList.remove('editing');
   document.getElementById('editForm-' + id).style.display = 'none';
-  card.querySelector('.btn-edit').style.display = 'block';
+  const editBtn = card.querySelector('.btn-edit');
+  if (editBtn) editBtn.style.display = 'block';
   editingId = null; editData = null;
+}
+
+function requestDelete(id, teamName) {
+  openDeleteModal(id, teamName);
 }
 
 async function saveEdit(id) {
@@ -376,7 +465,6 @@ async function saveEdit(id) {
   const errEl = document.getElementById('editError');
   errEl.style.display = 'none';
 
-  // Validation
   if (!name1 || !name2) { errEl.textContent = '⚠️ Vui lòng nhập đầy đủ họ tên'; errEl.style.display = 'block'; return; }
   if (!gender1 || !gender2) { errEl.textContent = '⚠️ Vui lòng chọn giới tính'; errEl.style.display = 'block'; return; }
   if (!yob1 || !yob2) { errEl.textContent = '⚠️ Vui lòng chọn năm sinh'; errEl.style.display = 'block'; return; }
@@ -396,7 +484,6 @@ async function saveEdit(id) {
     };
     await sbUpdate(id, payload);
 
-    // Cập nhật cache
     const idx = allData.findIndex(x => x.id === id);
     if (idx !== -1) allData[idx] = { ...allData[idx], ...payload };
 
@@ -407,12 +494,16 @@ async function saveEdit(id) {
     const card = document.getElementById('card-' + id);
     const age1 = CURRENT_YEAR - yob1, age2 = CURRENT_YEAR - yob2;
     const mask = p => p && String(p).length >= 10 ? String(p).replace(/(\d{4})\d{3}(\d{3})/, '$1***$2') : p;
+    // Lấy lại số thứ tự từ vị trí
+    const seqNum = allData.findIndex(x => x.id === id) + 1;
     card.classList.remove('editing');
     card.innerHTML = `
-      <button class="btn-edit" onclick="startEdit(${id})">✏️ Sửa</button>
       <div class="card-header">
-        <span class="team-id">Đội #${id}</span>
-        <span class="age-badge ${totalAge < 90 ? 'warning' : ''}">👑 Tổng tuổi: ${totalAge}</span>
+        <div class="team-id-group">
+          <span class="team-id">Đội #${seqNum}</span>
+          <button class="btn-edit" onclick="startEdit(${id})">✏️ Sửa</button>
+        </div>
+        <span class="age-badge ${totalAge < 90 ? 'warning' : ''}">👑 ${totalAge} tuổi</span>
       </div>
       <div class="player-row"><span>🎾</span><div class="player-info">
         <div class="player-name">${escapeHtml(name1)}<span class="gender-tag ${gender1 === 'Nam' ? 'nam' : 'nu'}">${gender1}</span></div>
@@ -433,7 +524,7 @@ async function saveEdit(id) {
 }
 
 // ==========================================
-// XUẤT ẢNH (KHÔNG CÓ SĐT)
+// XUẤT ẢNH (KHÔNG CÓ SĐT, THỨ TỰ TĂNG DẦN)
 // ==========================================
 function rr(ctx, x, y, w, h, r) {
   ctx.beginPath();
@@ -452,7 +543,6 @@ async function exportToImage() {
   const old = btn.innerHTML;
   btn.innerHTML = '⏳ Đang tạo ảnh...'; btn.disabled = true;
   try {
-    // Tải toàn bộ dữ liệu active
     const { data } = await sbGet({ limit: 1000, 'row_status': 'eq.active' });
     if (!data.length) { alert('Không có dữ liệu để xuất!'); return; }
     try { await document.fonts.ready; } catch (e) {}
@@ -491,7 +581,6 @@ async function exportToImage() {
       rr(ctx, W - PAD - 22 - bw, y + 12, bw, 24, 12); ctx.fill();
       ctx.fillStyle = '#fff'; ctx.textAlign = 'center'; ctx.fillText(badge, W - PAD - 22 - bw / 2, y + 29); ctx.textAlign = 'left';
 
-      // KHÔNG in SĐT - chỉ in tên, giới tính, năm sinh, tuổi
       ctx.fillStyle = '#333'; ctx.font = '700 15px Montserrat, sans-serif';
       ctx.fillText('🎾 ' + fit(ctx, String(item.name1) + '  (' + item.gender1 + ', SN: ' + item.yob1 + ', ' + age1 + ' tuổi)', W - 2 * PAD - 44), PAD + 22, y + 62);
       ctx.fillText('🎾 ' + fit(ctx, String(item.name2) + '  (' + item.gender2 + ', SN: ' + item.yob2 + ', ' + age2 + ' tuổi)', W - 2 * PAD - 44), PAD + 22, y + 88);
