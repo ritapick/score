@@ -141,7 +141,6 @@
       -webkit-appearance: none;
       appearance: none;
     }
-    /* SỬA LỖI 1: Uppercase trực tiếp bằng CSS */
     #name1, #name2 {
       text-transform: uppercase;
     }
@@ -156,6 +155,7 @@
       border-color: var(--primary-blue);
     }
     
+    /* SỬA LỖI: Radio button ẩn nhưng vẫn nhận sự kiện */
     .gender-group {
       display: flex;
       gap: 12px;
@@ -168,9 +168,10 @@
     .gender-option input[type="radio"] {
       position: absolute;
       opacity: 0;
-      width: 0;
-      height: 0;
-      pointer-events: none;
+      width: 100%;
+      height: 100%;
+      cursor: pointer;
+      z-index: 1;
     }
     .gender-option label {
       display: flex;
@@ -188,6 +189,7 @@
       transition: all 0.2s;
       -webkit-user-select: none;
       user-select: none;
+      position: relative;
     }
     .gender-option input[type="radio"]:checked + label {
       background: var(--primary-blue);
@@ -798,7 +800,7 @@
   document.getElementById('commitmentCheck').addEventListener('change', validateForm);
 
   // ==========================================
-  // SỬA LỖI 1: UPPERCASE TRỰC TIẾP TRONG CSS + INPUT EVENT
+  // UPPERCASE TÊN KHI GÕ
   // ==========================================
   var name1Input = document.getElementById('name1');
   var name2Input = document.getElementById('name2');
@@ -816,28 +818,25 @@
   });
 
   // ==========================================
-  // SỬA LỖI 2: THÊM EVENT LISTENER TRỰC TIẾP CHO RADIO BUTTONS
+  // SỬA LỖI: EVENT LISTENER CHO RADIO BUTTONS
   // ==========================================
-  var genderLabels = document.querySelectorAll('.gender-option label');
-  for (var i = 0; i < genderLabels.length; i++) {
-    genderLabels[i].addEventListener('click', function(e) {
-      e.preventDefault();
-      var radioId = this.getAttribute('for');
-      var radio = document.getElementById(radioId);
-      if (radio) {
-        radio.checked = true;
-        var event = new Event('change', { bubbles: true });
-        radio.dispatchEvent(event);
+  // Thêm change event listener cho tất cả radio buttons giới tính
+  var gender1Radios = document.querySelectorAll('input[name="gender1"]');
+  var gender2Radios = document.querySelectorAll('input[name="gender2"]');
+  
+  for (var i = 0; i < gender1Radios.length; i++) {
+    gender1Radios[i].addEventListener('change', function() {
+      if (this.checked) {
+        updateYearDropdown(1);
       }
     });
   }
-
-  var genderRadios = document.querySelectorAll('input[type="radio"][name^="gender"]');
-  for (var i = 0; i < genderRadios.length; i++) {
-    genderRadios[i].addEventListener('change', function() {
-      var name = this.name;
-      var playerNum = name.replace('gender', '');
-      updateYearDropdown(parseInt(playerNum));
+  
+  for (var i = 0; i < gender2Radios.length; i++) {
+    gender2Radios[i].addEventListener('change', function() {
+      if (this.checked) {
+        updateYearDropdown(2);
+      }
     });
   }
 
