@@ -38,6 +38,7 @@
     .player-info { flex:1; }
     .player-name { font-weight:700; text-transform:uppercase; }
     .player-detail { font-size:12px; color:#666; }
+    .player-phone { font-size:12px; color:var(--primary-blue); font-weight:600; margin-top:2px; }
     .gender-tag { padding:2px 6px; border-radius:4px; font-size:11px; font-weight:700; margin-left:6px; }
     .gender-tag.nam { background:#e3f2fd; color:#0056b3; } .gender-tag.nu { background:#fce4ec; color:#c2185b; }
     .card-footer { margin-top:12px; padding-top:10px; border-top:1px solid #f0f0f0; font-size:12px; color:#666; }
@@ -161,7 +162,7 @@ async function sbRequest(method, params = {}, body = null) {
 
 async function sbGet(params) {
   const p = { ...params, select: '*' };
-  if (orderColumn) p.order = orderColumn + '.asc'; // TĂNG DẦN
+  if (orderColumn) p.order = orderColumn + '.asc';
   return sbRequest('GET', p);
 }
 
@@ -207,9 +208,7 @@ async function confirmDelete() {
 
   try {
     await sbDelete(id);
-    // Xóa khỏi cache
     allData = allData.filter(x => x.id !== id);
-    // Xóa card khỏi DOM
     const card = document.getElementById('card-' + id);
     if (card) {
       card.style.transition = 'opacity .3s, transform .3s';
@@ -221,7 +220,6 @@ async function confirmDelete() {
     updateStats();
     closeDeleteModal();
     showToast('✅ Đã xóa đội thành công!');
-    // Nếu đang sửa đội bị xóa thì đóng form
     if (editingId === id) { editingId = null; editData = null; }
   } catch (err) {
     console.error(err);
@@ -245,7 +243,7 @@ function showError(title, detail) {
 }
 
 // ==========================================
-// TẢI DỮ LIỆU (TĂNG DẦN)
+// TẢI DỮ LIỆU
 // ==========================================
 async function fetchData(reset = false) {
   if (isLoading) return;
@@ -305,13 +303,12 @@ function updateStats() {
 }
 
 // ==========================================
-// RENDER THẺ (thứ tự tăng dần)
+// RENDER THẺ (SĐT GẮN VỚI TỪNG VĐV)
 // ==========================================
 function renderCards(data) {
   const c = document.getElementById('listContainer');
-  // Tính số thứ tự tăng dần dựa trên vị trí trong toàn bộ danh sách
   data.forEach((item, index) => {
-    const seqNum = currentPage * pageSize + index + 1; // 1, 2, 3, ...
+    const seqNum = currentPage * pageSize + index + 1;
     const age1 = CURRENT_YEAR - (parseInt(item.yob1) || CURRENT_YEAR);
     const age2 = CURRENT_YEAR - (parseInt(item.yob2) || CURRENT_YEAR);
     const totalAge = parseInt(item.total_age) || (age1 + age2);
@@ -325,7 +322,6 @@ function renderCards(data) {
 }
 
 function buildCardHTML(item, age1, age2, totalAge, seqNum) {
-  const mask = p => p && String(p).length >= 10 ? String(p).replace(/(\d{4})\d{3}(\d{3})/, '$1***$2') : p;
   return `
     <div class="card-header">
       <div class="team-id-group">
@@ -336,11 +332,14 @@ function buildCardHTML(item, age1, age2, totalAge, seqNum) {
     </div>
     <div class="player-row"><span>🎾</span><div class="player-info">
       <div class="player-name">${escapeHtml(item.name1)}<span class="gender-tag ${item.gender1 === 'Nam' ? 'nam' : 'nu'}">${item.gender1}</span></div>
-      <div class="player-detail">Năm sinh: ${item.yob1} (${age1} tuổi)</div></div></div>
+      <div class="player-detail">Năm sinh: ${item.yob1} (${age1} tuổi)</div>
+      <div class="player-phone">📱 ${escapeHtml(item.phone1 || '')}</div>
+    </div></div>
     <div class="player-row"><span>🎾</span><div class="player-info">
       <div class="player-name">${escapeHtml(item.name2)}<span class="gender-tag ${item.gender2 === 'Nam' ? 'nam' : 'nu'}">${item.gender2}</span></div>
-      <div class="player-detail">Năm sinh: ${item.yob2} (${age2} tuổi)</div></div></div>
-    <div class="card-footer">📞 Liên hệ: ${mask(item.phone1)} hoặc ${mask(item.phone2)}</div>
+      <div class="player-detail">Năm sinh: ${item.yob2} (${age2} tuổi)</div>
+      <div class="player-phone">📱 ${escapeHtml(item.phone2 || '')}</div>
+    </div></div>
     <div id="editForm-${item.id}" style="display:none"></div>
   `;
 }
@@ -365,7 +364,6 @@ function startEdit(id) {
   formEl.style.display = 'block';
   formEl.innerHTML = buildEditFormHTML(item);
 
-  // Ẩn nút Sửa trong header
   const editBtn = card.querySelector('.btn-edit');
   if (editBtn) editBtn.style.display = 'none';
   formEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
@@ -490,11 +488,9 @@ async function saveEdit(id) {
     showToast('✅ Đã lưu thành công!');
     cancelEdit(id);
 
-    // Re-render card
+    // Re-render card với SĐT gắn từng VĐV
     const card = document.getElementById('card-' + id);
     const age1 = CURRENT_YEAR - yob1, age2 = CURRENT_YEAR - yob2;
-    const mask = p => p && String(p).length >= 10 ? String(p).replace(/(\d{4})\d{3}(\d{3})/, '$1***$2') : p;
-    // Lấy lại số thứ tự từ vị trí
     const seqNum = allData.findIndex(x => x.id === id) + 1;
     card.classList.remove('editing');
     card.innerHTML = `
@@ -507,11 +503,14 @@ async function saveEdit(id) {
       </div>
       <div class="player-row"><span>🎾</span><div class="player-info">
         <div class="player-name">${escapeHtml(name1)}<span class="gender-tag ${gender1 === 'Nam' ? 'nam' : 'nu'}">${gender1}</span></div>
-        <div class="player-detail">Năm sinh: ${yob1} (${age1} tuổi)</div></div></div>
+        <div class="player-detail">Năm sinh: ${yob1} (${age1} tuổi)</div>
+        <div class="player-phone">📱 ${escapeHtml(phone1)}</div>
+      </div></div>
       <div class="player-row"><span>🎾</span><div class="player-info">
         <div class="player-name">${escapeHtml(name2)}<span class="gender-tag ${gender2 === 'Nam' ? 'nam' : 'nu'}">${gender2}</span></div>
-        <div class="player-detail">Năm sinh: ${yob2} (${age2} tuổi)</div></div></div>
-      <div class="card-footer">📞 Liên hệ: ${mask(phone1)} hoặc ${mask(phone2)}</div>
+        <div class="player-detail">Năm sinh: ${yob2} (${age2} tuổi)</div>
+        <div class="player-phone">📱 ${escapeHtml(phone2)}</div>
+      </div></div>
       <div id="editForm-${id}" style="display:none"></div>`;
   } catch (err) {
     console.error(err);
@@ -524,7 +523,7 @@ async function saveEdit(id) {
 }
 
 // ==========================================
-// XUẤT ẢNH (KHÔNG CÓ SĐT, THỨ TỰ TĂNG DẦN)
+// XUẤT ẢNH (VẪN KHÔNG CÓ SĐT - GIỮ NGUYÊN)
 // ==========================================
 function rr(ctx, x, y, w, h, r) {
   ctx.beginPath();
