@@ -140,12 +140,16 @@
       -webkit-appearance: none;
       appearance: none;
     }
+    .form-group select:disabled {
+      background-color: #e9ecef;
+      color: #888;
+    }
     .form-group input:focus, .form-group select:focus {
       outline: none;
       border-color: var(--primary-blue);
     }
     
-    /* RADIO GIỚI TÍNH - ĐƠN GIẢN, CHẮC CHẮN HOẠT ĐỘNG */
+    /* RADIO GIỚI TÍNH */
     .gender-group {
       display: flex;
       gap: 12px;
@@ -446,11 +450,11 @@
           <label class="field-label">Giới tính *</label>
           <div class="gender-group">
             <label class="gender-label" id="lbl_g1_nam">
-              <input type="radio" name="gender1" value="Nam" onchange="onGenderChange(1, 'Nam')">
+              <input type="radio" name="gender1" value="Nam" id="radio_g1_nam">
               Nam
             </label>
             <label class="gender-label" id="lbl_g1_nu">
-              <input type="radio" name="gender1" value="Nữ" onchange="onGenderChange(1, 'Nữ')">
+              <input type="radio" name="gender1" value="Nữ" id="radio_g1_nu">
               Nữ
             </label>
           </div>
@@ -460,7 +464,7 @@
 
         <div class="form-group">
           <label class="field-label">Năm sinh *</label>
-          <select id="yob1" required disabled>
+          <select id="yob1" disabled>
             <option value="">-- Chọn giới tính trước --</option>
           </select>
           <div class="error-text" id="err-yob1">Vui lòng chọn năm sinh</div>
@@ -485,11 +489,11 @@
           <label class="field-label">Giới tính *</label>
           <div class="gender-group">
             <label class="gender-label" id="lbl_g2_nam">
-              <input type="radio" name="gender2" value="Nam" onchange="onGenderChange(2, 'Nam')">
+              <input type="radio" name="gender2" value="Nam" id="radio_g2_nam">
               Nam
             </label>
             <label class="gender-label" id="lbl_g2_nu">
-              <input type="radio" name="gender2" value="Nữ" onchange="onGenderChange(2, 'Nữ')">
+              <input type="radio" name="gender2" value="Nữ" id="radio_g2_nu">
               Nữ
             </label>
           </div>
@@ -499,7 +503,7 @@
 
         <div class="form-group">
           <label class="field-label">Năm sinh *</label>
-          <select id="yob2" required disabled>
+          <select id="yob2" disabled>
             <option value="">-- Chọn giới tính trước --</option>
           </select>
           <div class="error-text" id="err-yob2">Vui lòng chọn năm sinh</div>
@@ -623,20 +627,33 @@
   }
 
   // ==========================================
-  // LOGIC GIỚI TÍNH - RADIO BUTTON NATIVE
+  // SỬA LỖI 1: DÙNG addEventListener THAY VÌ INLINE ONCHANGE
   // ==========================================
+  function setupGenderListeners() {
+    var radioNames = ['gender1', 'gender2'];
+    for (var p = 0; p < radioNames.length; p++) {
+      var playerNum = p + 1;
+      var radios = document.getElementsByName(radioNames[p]);
+      for (var i = 0; i < radios.length; i++) {
+        (function(pn, radio) {
+          radio.addEventListener('change', function() {
+            if (radio.checked) {
+              onGenderChange(pn, radio.value);
+            }
+          });
+        })(playerNum, radios[i]);
+      }
+    }
+  }
+
   function onGenderChange(playerNum, gender) {
     if (isAutoUpdating) return;
+    if (!gender) return; // SỬA LỖI 2: Handle gender null
     
     console.log('onGenderChange:', playerNum, gender);
     
-    // Cập nhật hidden input
     document.getElementById('gender' + playerNum).value = gender;
-    
-    // Cập nhật UI label
     updateGenderLabel(playerNum, gender);
-    
-    // Populate dropdown năm sinh cho VĐV này
     populateYearDropdown(playerNum, gender);
     
     // Tự động set VĐV còn lại giới tính ngược
@@ -644,14 +661,9 @@
     var otherPlayer = playerNum === 1 ? 2 : 1;
     var otherGender = gender === 'Nam' ? 'Nữ' : 'Nam';
     
-    // Set radio button cho VĐV còn lại
     var radios = document.getElementsByName('gender' + otherPlayer);
     for (var i = 0; i < radios.length; i++) {
-      if (radios[i].value === otherGender) {
-        radios[i].checked = true;
-      } else {
-        radios[i].checked = false;
-      }
+      radios[i].checked = (radios[i].value === otherGender);
     }
     
     document.getElementById('gender' + otherPlayer).value = otherGender;
@@ -662,22 +674,35 @@
     validateForm();
   }
 
+  // ==========================================
+  // SỬA LỖI 2: Handle gender null
+  // ==========================================
   function updateGenderLabel(playerNum, gender) {
-    // Bỏ active cả 2 label
     document.getElementById('lbl_g' + playerNum + '_nam').classList.remove('active');
     document.getElementById('lbl_g' + playerNum + '_nu').classList.remove('active');
     
-    // Active label được chọn
+    if (!gender) return; // Không active label nào nếu gender null
+    
     var suffix = (gender === 'Nam') ? 'nam' : 'nu';
     document.getElementById('lbl_g' + playerNum + '_' + suffix).classList.add('active');
   }
 
+  // ==========================================
+  // SỬA LỖI 2: Handle gender null + giữ giá trị cũ
+  // ==========================================
   function populateYearDropdown(playerNum, gender) {
     var select = document.getElementById('yob' + playerNum);
-    select.disabled = false; // Enable dropdown
+    var currentVal = select.value;
+    
+    if (!gender) {
+      select.disabled = true;
+      select.innerHTML = '<option value="">-- Chọn giới tính trước --</option>';
+      return;
+    }
+    
+    select.disabled = false;
     select.innerHTML = '<option value="">-- Chọn năm sinh --</option>';
 
-    // Nam: 1955-1986, Nữ: 1955-1987
     var startYear = (gender === 'Nam') ? 1986 : 1987;
     
     for (var year = startYear; year >= 1955; year--) {
@@ -687,7 +712,12 @@
       select.appendChild(opt);
     }
     
-    console.log('Dropdown populated for player', playerNum, ':', gender, '- Options:', select.options.length);
+    // Giữ lại giá trị cũ nếu vẫn hợp lệ
+    if (currentVal && select.querySelector('option[value="' + currentVal + '"]')) {
+      select.value = currentVal;
+    }
+    
+    console.log('Dropdown populated:', playerNum, gender, 'options:', select.options.length);
   }
 
   function isValidPhone(phone) {
@@ -755,7 +785,7 @@
     return isValid && totalAge >= MIN_TOTAL_AGE && commitmentCheck.checked;
   }
 
-  // Gán sự kiện cho input/select (không include radio vì đã có onchange riêng)
+  // Gán sự kiện cho input/select
   var formInputs = document.querySelectorAll('#registrationForm input[type="text"], #registrationForm input[type="tel"], #registrationForm select');
   for (var i = 0; i < formInputs.length; i++) {
     formInputs[i].addEventListener('input', validateForm);
@@ -829,7 +859,7 @@
         if (error.code === 'PGRST116') {
           showLookupError('Không tìm thấy thông tin.');
         } else {
-          showLookupError('Lỗi kết nối.');
+          showLookupError('Lỗi kết nối: ' + error.message);
         }
         return;
       }
@@ -849,6 +879,7 @@
       document.getElementById('lookupError').style.display = 'none';
       
     } catch (err) {
+      console.error('Search error:', err);
       showLookupError('Không thể kết nối.');
     }
   }
@@ -880,7 +911,7 @@
   }
 
   function loadPlayerData(pn, name, yob, phone, gender) {
-    document.getElementById('name' + pn).value = String(name).toUpperCase();
+    document.getElementById('name' + pn).value = String(name || '').toUpperCase();
     document.getElementById('phone' + pn).value = phone;
     
     // Set radio button giới tính
@@ -888,7 +919,7 @@
     for (var i = 0; i < radios.length; i++) {
       radios[i].checked = (radios[i].value === gender);
     }
-    document.getElementById('gender' + pn).value = gender;
+    document.getElementById('gender' + pn).value = gender || '';
     updateGenderLabel(pn, gender);
     populateYearDropdown(pn, gender);
     
@@ -914,7 +945,7 @@
 
   function escapeHtml(text) {
     var d = document.createElement('div');
-    d.appendChild(document.createTextNode(text));
+    d.appendChild(document.createTextNode(text || ''));
     return d.innerHTML;
   }
 
@@ -968,7 +999,6 @@
     document.getElementById('gender1').value = '';
     document.getElementById('gender2').value = '';
     
-    // Reset radio buttons và labels
     var radios1 = document.getElementsByName('gender1');
     var radios2 = document.getElementsByName('gender2');
     for (var i = 0; i < radios1.length; i++) radios1[i].checked = false;
@@ -979,7 +1009,6 @@
     document.getElementById('lbl_g2_nam').classList.remove('active');
     document.getElementById('lbl_g2_nu').classList.remove('active');
     
-    // Reset dropdowns
     var yob1 = document.getElementById('yob1');
     var yob2 = document.getElementById('yob2');
     yob1.innerHTML = '<option value="">-- Chọn giới tính trước --</option>';
@@ -1031,6 +1060,11 @@
       document.getElementById('submitBtn').disabled = false;
     }
   }
+
+  // ==========================================
+  // KHỞI TẠO - GÁN EVENT LISTENER CHO RADIO
+  // ==========================================
+  setupGenderListeners();
 </script>
 
 </body>
