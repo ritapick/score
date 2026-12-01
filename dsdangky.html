@@ -9,6 +9,8 @@
   <title>Danh sách đăng ký - PICKLEBALL 100+ CHAMPIONSHIP</title>
   <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;600;700;800&display=swap" rel="stylesheet">
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <!-- Thư viện xuất ảnh -->
+  <script src="https://html2canvas.hertzen.com/dist/html2canvas.min.js"></script>
   <style>
     :root {
       --primary-blue: #0056b3;
@@ -98,9 +100,9 @@
       color: #888;
     }
 
-    /* Stats */
+    /* Stats & Actions */
     .stats-bar {
-      padding: 10px 16px;
+      padding: 12px 16px;
       background: var(--light-blue);
       color: var(--primary-blue);
       font-size: 13px;
@@ -108,7 +110,52 @@
       display: flex;
       justify-content: space-between;
       align-items: center;
+      border-bottom: 1px solid #d1e3f5;
     }
+
+    .action-bar {
+      padding: 12px 16px;
+      background: var(--white);
+      border-bottom: 1px solid #e9ecef;
+      display: flex;
+      gap: 10px;
+    }
+
+    .btn-export {
+      flex: 1;
+      padding: 10px;
+      background: var(--accent-green);
+      color: white;
+      border: none;
+      border-radius: 8px;
+      font-size: 13px;
+      font-weight: 700;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      transition: all 0.2s;
+      font-family: 'Montserrat', sans-serif;
+    }
+    .btn-export:active { transform: scale(0.96); background: #218838; }
+    .btn-export:disabled { background: #ccc; cursor: not-allowed; }
+
+    .btn-refresh {
+      width: 44px;
+      padding: 10px;
+      background: var(--white);
+      color: var(--primary-blue);
+      border: 2px solid var(--primary-blue);
+      border-radius: 8px;
+      font-size: 16px;
+      cursor: pointer;
+      transition: all 0.2s;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .btn-refresh:active { transform: scale(0.96); background: var(--light-blue); }
 
     /* List Container */
     .list-container {
@@ -128,9 +175,7 @@
       animation: fadeIn 0.4s ease;
       transition: transform 0.2s;
     }
-    .team-card:active {
-      transform: scale(0.98);
-    }
+    .team-card:active { transform: scale(0.98); }
     @keyframes fadeIn {
       from { opacity: 0; transform: translateY(10px); }
       to { opacity: 1; transform: translateY(0); }
@@ -161,9 +206,7 @@
       align-items: center;
       gap: 4px;
     }
-    .age-badge.warning {
-      background: var(--error-red);
-    }
+    .age-badge.warning { background: var(--error-red); }
 
     .player-row {
       display: flex;
@@ -172,23 +215,15 @@
       margin-bottom: 10px;
       font-size: 14px;
     }
-    .player-icon {
-      font-size: 16px;
-      margin-top: 2px;
-    }
-    .player-info {
-      flex: 1;
-    }
+    .player-icon { font-size: 16px; margin-top: 2px; }
+    .player-info { flex: 1; }
     .player-name {
       font-weight: 700;
       color: var(--text-dark);
       text-transform: uppercase;
     }
-    .player-detail {
-      font-size: 12px;
-      color: #666;
-      margin-top: 2px;
-    }
+    .player-detail { font-size: 12px; color: #666; margin-top: 2px; }
+    
     .gender-tag {
       display: inline-block;
       padding: 2px 6px;
@@ -241,16 +276,11 @@
       font-weight: 700;
       cursor: pointer;
       transition: all 0.2s;
-      display: none; /* Hidden by default */
+      display: none;
+      font-family: 'Montserrat', sans-serif;
     }
-    .btn-load-more:active {
-      background: var(--light-blue);
-      transform: scale(0.98);
-    }
-    .btn-load-more:disabled {
-      opacity: 0.6;
-      cursor: not-allowed;
-    }
+    .btn-load-more:active { background: var(--light-blue); transform: scale(0.98); }
+    .btn-load-more:disabled { opacity: 0.6; cursor: not-allowed; }
 
     /* Back Button */
     .btn-back {
@@ -267,6 +297,7 @@
       text-align: center;
       text-decoration: none;
       transition: all 0.2s;
+      font-family: 'Montserrat', sans-serif;
     }
     .btn-back:active { transform: scale(0.98); }
 
@@ -283,7 +314,7 @@
 </head>
 <body>
 
-<div class="container">
+<div class="container" id="mainContainer">
   <div class="header">
     <h1>Danh sách đăng ký</h1>
     <p>PICKLEBALL 100+ CHAMPIONSHIP 2026</p>
@@ -299,6 +330,15 @@
   <div class="stats-bar">
     <span id="totalTeamsText">Đang tải dữ liệu...</span>
     <span>🏆 2026</span>
+  </div>
+
+  <div class="action-bar">
+    <button class="btn-export" id="exportBtn" onclick="exportToImage()">
+      📸 Xuất ảnh danh sách
+    </button>
+    <button class="btn-refresh" onclick="fetchData(true)" title="Làm mới">
+      🔄
+    </button>
   </div>
 
   <div class="list-container" id="listContainer">
@@ -325,7 +365,7 @@
   'use strict';
   
   // ==========================================
-  // CẤU HÌNH SUPABASE (Giữ nguyên từ code gốc)
+  // CẤU HÌNH SUPABASE
   // ==========================================
   const SUPABASE_URL = 'https://mvefkcaqvjflrgmaybev.supabase.co';
   const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im12ZWZrY2FxdmpmbHJnbWF5YmV2Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODY2MDAzOTksImV4cCI6MjEwMjE3NjM5OX0.vCY4_JlSBqi6QRh7DYWAe42Ot-pChKaVSHn7DY2C34Q';
@@ -337,7 +377,7 @@
   // STATE MANAGEMENT
   // ==========================================
   let currentPage = 0;
-  const pageSize = 15; // Số lượng bản ghi mỗi lần tải
+  const pageSize = 15;
   let isLoading = false;
   let hasMore = true;
   let searchQuery = '';
@@ -362,8 +402,8 @@
       clearTimeout(timeoutId);
       timeoutId = setTimeout(() => {
         searchQuery = e.target.value.trim();
-        fetchData(true); // Reset và tải lại khi tìm kiếm
-      }, 500); // Đợi 500ms sau khi ngưng gõ mới tìm
+        fetchData(true);
+      }, 500);
     });
   }
 
@@ -393,16 +433,13 @@
     try {
       let query = supabase.from('registrations').select('*', { count: 'exact' });
 
-      // Xử lý tìm kiếm
       if (searchQuery) {
         query = query.or(`name1.ilike.%${searchQuery}%,name2.ilike.%${searchQuery}%,phone1.ilike.%${searchQuery}%,phone2.ilike.%${searchQuery}%`);
       }
 
-      // Phân trang và sắp xếp (mới nhất lên trước)
       const from = currentPage * pageSize;
       const to = from + pageSize - 1;
       
-      // Giả sử bảng có cột 'id' hoặc 'created_at'. Ưu tiên 'created_at' nếu có, không thì dùng 'id'
       const { data, error, count } = await query
         .order('id', { ascending: false }) 
         .range(from, to);
@@ -426,7 +463,6 @@
         hasMore = false;
       }
 
-      // Hiển thị/ẩn nút Load More
       const loadMoreBtn = document.getElementById('loadMoreBtn');
       if (hasMore) {
         loadMoreBtn.style.display = 'block';
@@ -466,7 +502,7 @@
   }
 
   // ==========================================
-  // RENDER GIAO DIỆN
+  // RENDER GIAO DIỆN DANH SÁCH
   // ==========================================
   function renderCards(data) {
     const container = document.getElementById('listContainer');
@@ -476,7 +512,7 @@
       const age2 = CURRENT_YEAR - parseInt(item.yob2 || CURRENT_YEAR);
       const totalAge = parseInt(item.total_age || (age1 + age2));
       
-      // Mask số điện thoại để bảo mật (VD: 0912***678)
+      // Che số điện thoại trên giao diện web công khai để bảo mật
       const maskPhone = (phone) => {
         if (!phone || phone.length < 10) return phone;
         return phone.replace(/(\d{4})\d{3}(\d{3})/, '$1***$2');
@@ -528,6 +564,117 @@
     const div = document.createElement('div');
     div.appendChild(document.createTextNode(text));
     return div.innerHTML;
+  }
+
+  // ==========================================
+  // CHỨC NĂNG XUẤT ẢNH DANH SÁCH (NEW)
+  // ==========================================
+  async function exportToImage() {
+    const btn = document.getElementById('exportBtn');
+    const originalText = btn.innerHTML;
+    btn.innerHTML = '⏳ Đang tạo ảnh...';
+    btn.disabled = true;
+
+    try {
+      // 1. Lấy TẤT CẢ dữ liệu (không phân trang) để xuất báo cáo đầy đủ
+      const { data, error } = await supabase
+        .from('registrations')
+        .select('*')
+        .order('id', { ascending: false });
+
+      if (error) throw error;
+
+      if (!data || data.length === 0) {
+        alert('Không có dữ liệu để xuất ảnh!');
+        return;
+      }
+
+      // 2. Tạo một container ẩn, định dạng đẹp riêng cho việc chụp ảnh
+      const exportDiv = document.createElement('div');
+      exportDiv.style.cssText = `
+        position: absolute;
+        left: -9999px;
+        top: 0;
+        width: 480px;
+        background: #ffffff;
+        padding: 24px 20px;
+        font-family: 'Montserrat', sans-serif;
+        color: #333333;
+        line-height: 1.5;
+      `;
+
+      // Header của ảnh xuất
+      let html = `
+        <div style="text-align: center; border-bottom: 3px solid #0056b3; padding-bottom: 15px; margin-bottom: 20px;">
+          <h2 style="color: #0056b3; margin: 0; font-size: 22px; font-weight: 800; text-transform: uppercase;">Danh sách đăng ký</h2>
+          <p style="margin: 8px 0 0; font-size: 15px; font-weight: 600; color: #28a745;">PICKLEBALL 100+ CHAMPIONSHIP 2026</p>
+          <p style="margin: 10px 0 0; font-size: 13px; color: #666;">Tổng số đội: <strong>${data.length}</strong> | Ngày xuất: ${new Date().toLocaleDateString('vi-VN')}</p>
+        </div>
+      `;
+
+      // Render từng đội (HIỆN ĐẦY ĐỦ SĐT THẬT để BTC đối chiếu)
+      data.forEach((item, index) => {
+        const age1 = CURRENT_YEAR - parseInt(item.yob1 || CURRENT_YEAR);
+        const age2 = CURRENT_YEAR - parseInt(item.yob2 || CURRENT_YEAR);
+        const totalAge = parseInt(item.total_age || (age1 + age2));
+        
+        html += `
+          <div style="border: 1px solid #e9ecef; border-left: 4px solid #28a745; border-radius: 8px; padding: 14px; margin-bottom: 14px; background: #fff;">
+            <div style="display: flex; justify-content: space-between; margin-bottom: 10px; border-bottom: 1px dashed #ccc; padding-bottom: 8px;">
+              <span style="font-size: 12px; font-weight: 700; color: #888; text-transform: uppercase;">ĐỘI #${index + 1}</span>
+              <span style="font-size: 13px; font-weight: 800; color: #0056b3; background: #e3f2fd; padding: 2px 8px; border-radius: 12px;">Tổng tuổi: ${totalAge}</span>
+            </div>
+            <div style="font-size: 14px; margin-bottom: 6px; font-weight: 600;">
+              🎾 VĐV 1: ${item.name1} <span style="font-size: 12px; font-weight: 400; color: #666;">(${item.gender1}, SN: ${item.yob1})</span>
+            </div>
+            <div style="font-size: 14px; margin-bottom: 8px; font-weight: 600;">
+              🎾 VĐV 2: ${item.name2} <span style="font-size: 12px; font-weight: 400; color: #666;">(${item.gender2}, SN: ${item.yob2})</span>
+            </div>
+            <div style="font-size: 13px; color: #0056b3; font-weight: 600; background: #f8f9fa; padding: 8px; border-radius: 6px;">
+              📞 Liên hệ: ${item.phone1} ${item.phone2 !== item.phone1 ? 'hoặc ' + item.phone2 : ''}
+            </div>
+          </div>
+        `;
+      });
+
+      // Footer của ảnh xuất
+      html += `
+        <div style="text-align: center; margin-top: 24px; padding-top: 16px; border-top: 2px dashed #ccc;">
+          <p style="font-size: 13px; color: #666; margin-bottom: 4px;">Xác nhận bởi Ban Tổ Chức</p>
+          <p style="font-size: 15px; font-weight: 800; color: #0056b3; text-transform: uppercase;">PICKLEBALL 100+ CHAMPIONSHIP</p>
+        </div>
+      `;
+
+      exportDiv.innerHTML = html;
+      document.body.appendChild(exportDiv);
+
+      // 3. Sử dụng html2canvas để chụp lại container ẩn này
+      const canvas = await html2canvas(exportDiv, {
+        scale: 2, // Độ phân giải cao (Retina)
+        useCORS: true,
+        backgroundColor: '#ffffff',
+        logging: false,
+        windowWidth: 480
+      });
+
+      // 4. Tạo link tải xuống
+      const link = document.createElement('a');
+      const timestamp = new Date().toISOString().slice(0,10).replace(/-/g, '');
+      link.download = `Danh_Sach_Pickleball_100_${timestamp}.png`;
+      link.href = canvas.toDataURL('image/png');
+      link.click();
+
+      // 5. Dọn dẹp
+      document.body.removeChild(exportDiv);
+      alert('✅ Đã xuất ảnh danh sách thành công!');
+
+    } catch (err) {
+      console.error('Lỗi xuất ảnh:', err);
+      alert('❌ Không thể xuất ảnh. Vui lòng kiểm tra kết nối và thử lại.');
+    } finally {
+      btn.innerHTML = originalText;
+      btn.disabled = false;
+    }
   }
 </script>
 
