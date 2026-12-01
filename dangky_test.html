@@ -141,7 +141,8 @@
       -webkit-appearance: none;
       appearance: none;
     }
-    #name1.uppercase, #name2.uppercase {
+    /* SỬA LỖI 1: Uppercase trực tiếp bằng CSS */
+    #name1, #name2 {
       text-transform: uppercase;
     }
     .form-group select {
@@ -504,11 +505,11 @@
           <label>Giới tính *</label>
           <div class="gender-group">
             <div class="gender-option">
-              <input type="radio" id="gender1_nam" name="gender1" value="Nam" onchange="updateYearDropdown(1)">
+              <input type="radio" id="gender1_nam" name="gender1" value="Nam">
               <label for="gender1_nam">Nam</label>
             </div>
             <div class="gender-option">
-              <input type="radio" id="gender1_nu" name="gender1" value="Nữ" onchange="updateYearDropdown(1)">
+              <input type="radio" id="gender1_nu" name="gender1" value="Nữ">
               <label for="gender1_nu">Nữ</label>
             </div>
           </div>
@@ -541,11 +542,11 @@
           <label>Giới tính *</label>
           <div class="gender-group">
             <div class="gender-option">
-              <input type="radio" id="gender2_nam" name="gender2" value="Nam" onchange="updateYearDropdown(2)">
+              <input type="radio" id="gender2_nam" name="gender2" value="Nam">
               <label for="gender2_nam">Nam</label>
             </div>
             <div class="gender-option">
-              <input type="radio" id="gender2_nu" name="gender2" value="Nữ" onchange="updateYearDropdown(2)">
+              <input type="radio" id="gender2_nu" name="gender2" value="Nữ">
               <label for="gender2_nu">Nữ</label>
             </div>
           </div>
@@ -796,18 +797,51 @@
   }
   document.getElementById('commitmentCheck').addEventListener('change', validateForm);
 
+  // ==========================================
+  // SỬA LỖI 1: UPPERCASE TRỰC TIẾP TRONG CSS + INPUT EVENT
+  // ==========================================
   var name1Input = document.getElementById('name1');
   var name2Input = document.getElementById('name2');
   
-  name1Input.addEventListener('blur', function() {
+  name1Input.addEventListener('input', function() {
+    var cursorPos = this.selectionStart;
     this.value = this.value.toUpperCase();
-    this.classList.add('uppercase');
+    this.setSelectionRange(cursorPos, cursorPos);
   });
-  name2Input.addEventListener('blur', function() {
+  
+  name2Input.addEventListener('input', function() {
+    var cursorPos = this.selectionStart;
     this.value = this.value.toUpperCase();
-    this.classList.add('uppercase');
+    this.setSelectionRange(cursorPos, cursorPos);
   });
 
+  // ==========================================
+  // SỬA LỖI 2: THÊM EVENT LISTENER TRỰC TIẾP CHO RADIO BUTTONS
+  // ==========================================
+  var genderLabels = document.querySelectorAll('.gender-option label');
+  for (var i = 0; i < genderLabels.length; i++) {
+    genderLabels[i].addEventListener('click', function(e) {
+      e.preventDefault();
+      var radioId = this.getAttribute('for');
+      var radio = document.getElementById(radioId);
+      if (radio) {
+        radio.checked = true;
+        var event = new Event('change', { bubbles: true });
+        radio.dispatchEvent(event);
+      }
+    });
+  }
+
+  var genderRadios = document.querySelectorAll('input[type="radio"][name^="gender"]');
+  for (var i = 0; i < genderRadios.length; i++) {
+    genderRadios[i].addEventListener('change', function() {
+      var name = this.name;
+      var playerNum = name.replace('gender', '');
+      updateYearDropdown(parseInt(playerNum));
+    });
+  }
+
+  // Giới hạn nhập số cho phone
   var phone1Input = document.getElementById('phone1');
   var phone2Input = document.getElementById('phone2');
   
@@ -850,9 +884,6 @@
     document.getElementById('lookupModal').style.display = 'none';
   }
 
-  // ==========================================
-  // TRA CỨU VỚI SUPABASE
-  // ==========================================
   async function searchRegistration() {
     var phone = document.getElementById('lookupPhone').value.trim();
     if (!isValidPhone(phone)) {
@@ -1034,9 +1065,6 @@
     document.getElementById('yob1').innerHTML = '<option value="">-- Chọn giới tính trước --</option>';
     document.getElementById('yob2').innerHTML = '<option value="">-- Chọn giới tính trước --</option>';
     
-    document.getElementById('name1').classList.remove('uppercase');
-    document.getElementById('name2').classList.remove('uppercase');
-    
     currentEditId = null;
     tempSearchData = null;
     
@@ -1044,9 +1072,6 @@
     document.getElementById('submitBtn').style.display = 'none';
   }
 
-  // ==========================================
-  // GỬI DỮ LIỆU LÊN SUPABASE
-  // ==========================================
   async function submitToSupabase() {
     closeModal();
     
@@ -1070,7 +1095,6 @@
 
     try {
       if (currentEditId) {
-        // CẬP NHẬT bản ghi cũ
         const { error } = await supabase
           .from('registrations')
           .update(data)
@@ -1079,7 +1103,6 @@
         if (error) throw error;
         showAlert('✅ Cập nhật thông tin thành công!');
       } else {
-        // TẠO MỚI
         const { error } = await supabase
           .from('registrations')
           .insert([data]);
