@@ -146,7 +146,7 @@
       border-color: var(--primary-blue);
     }
     
-    /* CHECKBOX GIỚI TÍNH */
+    /* CHECKBOX GIỚI TÍNH - ĐƠN GIẢN, CHẮC CHẮN HOẠT ĐỘNG */
     .gender-group {
       display: flex;
       gap: 12px;
@@ -165,7 +165,7 @@
       font-size: 14px;
       font-weight: 700;
       color: #555;
-      transition: all 0.2s;
+      font-family: 'Montserrat', sans-serif;
     }
     .gender-option input[type="checkbox"] {
       width: 20px;
@@ -173,6 +173,7 @@
       min-width: 20px;
       cursor: pointer;
       accent-color: var(--primary-blue);
+      pointer-events: none; /* Checkbox không nhận click trực tiếp, chỉ nhận qua label */
     }
     .gender-option.checked {
       background: var(--primary-blue);
@@ -441,12 +442,12 @@
         <div class="form-group">
           <label class="field-label">Giới tính *</label>
           <div class="gender-group">
-            <label class="gender-option" id="label_g1_nam">
-              <input type="checkbox" id="gender1_nam" onchange="onGenderCheck(1, 'Nam')">
+            <label class="gender-option" id="label_g1_nam" onclick="handleGenderClick(1, 'Nam')">
+              <input type="checkbox" id="cb_g1_nam">
               Nam
             </label>
-            <label class="gender-option" id="label_g1_nu">
-              <input type="checkbox" id="gender1_nu" onchange="onGenderCheck(1, 'Nữ')">
+            <label class="gender-option" id="label_g1_nu" onclick="handleGenderClick(1, 'Nữ')">
+              <input type="checkbox" id="cb_g1_nu">
               Nữ
             </label>
           </div>
@@ -479,12 +480,12 @@
         <div class="form-group">
           <label class="field-label">Giới tính *</label>
           <div class="gender-group">
-            <label class="gender-option" id="label_g2_nam">
-              <input type="checkbox" id="gender2_nam" onchange="onGenderCheck(2, 'Nam')">
+            <label class="gender-option" id="label_g2_nam" onclick="handleGenderClick(2, 'Nam')">
+              <input type="checkbox" id="cb_g2_nam">
               Nam
             </label>
-            <label class="gender-option" id="label_g2_nu">
-              <input type="checkbox" id="gender2_nu" onchange="onGenderCheck(2, 'Nữ')">
+            <label class="gender-option" id="label_g2_nu" onclick="handleGenderClick(2, 'Nữ')">
+              <input type="checkbox" id="cb_g2_nu">
               Nữ
             </label>
           </div>
@@ -606,7 +607,7 @@
 
   let tempSearchData = null;
   let currentEditId = null;
-  let isAutoUpdating = false; // Flag tránh vòng lặp khi tự động check
+  let isAutoUpdating = false;
 
   function showAlert(message) {
     document.getElementById('alertMessage').textContent = message;
@@ -618,48 +619,59 @@
   }
 
   // ==========================================
-  // LOGIC CHECKBOX GIỚI TÍNH TỰ ĐỘNG
+  // SỬA LỖI: DÙNG ONCLICK TRÊN LABEL THAY VÌ ONCHANGE TRÊN CHECKBOX
   // ==========================================
-  function onGenderCheck(playerNum, gender) {
-    if (isAutoUpdating) return; // Tránh vòng lặp
+  function handleGenderClick(playerNum, gender) {
+    // Ngăn default behavior của label (tự động toggle checkbox)
+    event.preventDefault();
+    event.stopPropagation();
     
-    var checkbox = document.getElementById('gender' + playerNum + '_' + (gender === 'Nam' ? 'nam' : 'nu'));
+    console.log('handleGenderClick:', playerNum, gender);
     
-    // Nếu user uncheck (bỏ chọn), không làm gì
-    if (!checkbox.checked) {
-      updateGenderValues();
-      updateYearDropdowns();
-      validateForm();
+    var suffix = (gender === 'Nam') ? 'nam' : 'nu';
+    var otherSuffix = (gender === 'Nam') ? 'nu' : 'nam';
+    var cb = document.getElementById('cb_g' + playerNum + '_' + suffix);
+    var otherCb = document.getElementById('cb_g' + playerNum + '_' + otherSuffix);
+    
+    // Nếu đang check (đã active), không làm gì (giữ nguyên)
+    if (cb.checked) {
+      console.log('Already checked, do nothing');
       return;
     }
     
-    // Bỏ check giới tính còn lại của cùng VĐV
-    var otherGenderSuffix = gender === 'Nam' ? 'nu' : 'nam';
-    document.getElementById('gender' + playerNum + '_' + otherGenderSuffix).checked = false;
+    // Uncheck giới tính kia của cùng VĐV
+    otherCb.checked = false;
     
-    // Tự động set VĐV còn lại với giới tính ngược lại
+    // Check giới tính được chọn
+    cb.checked = true;
+    
+    // Cập nhật UI
+    updateGenderUI();
+    updateGenderValues();
+    
+    // Tự động set VĐV còn lại giới tính ngược
     isAutoUpdating = true;
     var otherPlayer = playerNum === 1 ? 2 : 1;
     var otherGender = gender === 'Nam' ? 'Nữ' : 'Nam';
-    var otherGenderSuffix2 = otherGender === 'Nam' ? 'nam' : 'nu';
-    var otherGenderSuffix3 = otherGender === 'Nam' ? 'nu' : 'nam';
+    var otherSuffix2 = (otherGender === 'Nam') ? 'nam' : 'nu';
+    var otherSuffix3 = (otherGender === 'Nam') ? 'nu' : 'nam';
     
-    document.getElementById('gender' + otherPlayer + '_' + otherGenderSuffix2).checked = true;
-    document.getElementById('gender' + otherPlayer + '_' + otherGenderSuffix3).checked = false;
+    document.getElementById('cb_g' + otherPlayer + '_' + otherSuffix2).checked = true;
+    document.getElementById('cb_g' + otherPlayer + '_' + otherSuffix3).checked = false;
     isAutoUpdating = false;
     
-    // Cập nhật UI, giá trị, dropdown
     updateGenderUI();
     updateGenderValues();
     updateYearDropdowns();
     validateForm();
+    
+    console.log('Gender updated. Dropdowns populated.');
   }
 
-  // Cập nhật style checked cho label
   function updateGenderUI() {
     var ids = ['g1_nam', 'g1_nu', 'g2_nam', 'g2_nu'];
     for (var i = 0; i < ids.length; i++) {
-      var cb = document.getElementById('gender' + ids[i].substring(1));
+      var cb = document.getElementById('cb_' + ids[i]);
       var label = document.getElementById('label_' + ids[i]);
       if (cb.checked) {
         label.classList.add('checked');
@@ -669,18 +681,16 @@
     }
   }
 
-  // Cập nhật hidden input giá trị
   function updateGenderValues() {
-    var g1_nam = document.getElementById('gender1_nam').checked;
-    var g1_nu = document.getElementById('gender1_nu').checked;
-    var g2_nam = document.getElementById('gender2_nam').checked;
-    var g2_nu = document.getElementById('gender2_nu').checked;
+    var g1_nam = document.getElementById('cb_g1_nam').checked;
+    var g1_nu = document.getElementById('cb_g1_nu').checked;
+    var g2_nam = document.getElementById('cb_g2_nam').checked;
+    var g2_nu = document.getElementById('cb_g2_nu').checked;
     
     document.getElementById('gender1').value = g1_nam ? 'Nam' : (g1_nu ? 'Nữ' : '');
     document.getElementById('gender2').value = g2_nam ? 'Nam' : (g2_nu ? 'Nữ' : '');
   }
 
-  // Cập nhật dropdown năm sinh cho cả 2 VĐV
   function updateYearDropdowns() {
     var g1 = document.getElementById('gender1').value;
     var g2 = document.getElementById('gender2').value;
@@ -779,7 +789,7 @@
     return isValid && totalAge >= MIN_TOTAL_AGE && commitmentCheck.checked;
   }
 
-  var formInputs = document.querySelectorAll('#registrationForm input, #registrationForm select');
+  var formInputs = document.querySelectorAll('#registrationForm input[type="text"], #registrationForm input[type="tel"], #registrationForm select');
   for (var i = 0; i < formInputs.length; i++) {
     formInputs[i].addEventListener('input', validateForm);
     formInputs[i].addEventListener('change', validateForm);
@@ -906,19 +916,15 @@
     document.getElementById('name' + pn).value = String(name).toUpperCase();
     document.getElementById('phone' + pn).value = phone;
     
-    // Set checkbox giới tính
-    isAutoUpdating = true;
-    document.getElementById('gender1_nam').checked = false;
-    document.getElementById('gender1_nu').checked = false;
-    document.getElementById('gender2_nam').checked = false;
-    document.getElementById('gender2_nu').checked = false;
+    // Reset tất cả checkbox
+    document.getElementById('cb_g1_nam').checked = false;
+    document.getElementById('cb_g1_nu').checked = false;
+    document.getElementById('cb_g2_nam').checked = false;
+    document.getElementById('cb_g2_nu').checked = false;
     
-    if (gender === 'Nữ') {
-      document.getElementById('gender' + pn + '_nu').checked = true;
-    } else {
-      document.getElementById('gender' + pn + '_nam').checked = true;
-    }
-    isAutoUpdating = false;
+    // Set checkbox cho VĐV được load
+    var suffix = (gender === 'Nữ') ? 'nu' : 'nam';
+    document.getElementById('cb_g' + pn + '_' + suffix).checked = true;
     
     updateGenderUI();
     updateGenderValues();
