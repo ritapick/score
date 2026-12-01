@@ -127,6 +127,7 @@ const SUPABASE_URL = 'https://mvefkcaqvjflrgmaybev.supabase.co';
 const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im12ZWZrY2FxdmpmbHJnbWF5YmV2Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODY2MDAzOTksImV4cCI6MjEwMjE3NjM5OX0.vCY4_JlSBqi6QRh7DYWAe42Ot-pChKaVSHn7DY2C34Q';
 const TABLE = 'registrations';
 const CURRENT_YEAR = 2026;
+const MIN_AGE = 89;   // 👈 Ngưỡng tuổi hợp lệ: >= 89 → màu xanh, < 89 → màu đỏ
 
 let currentPage = 0, pageSize = 15, isLoading = false, hasMore = true;
 let totalRecords = 0, orderColumn = 'id';
@@ -328,7 +329,7 @@ function buildCardHTML(item, age1, age2, totalAge, seqNum) {
         <span class="team-id">Đội #${seqNum}</span>
         <button class="btn-edit" onclick="startEdit(${item.id})">✏️ Sửa</button>
       </div>
-      <span class="age-badge ${totalAge < 90 ? 'warning' : ''}">👑 ${totalAge} tuổi</span>
+      <span class="age-badge ${totalAge < MIN_AGE ? 'warning' : ''}">👑 ${totalAge} tuổi</span>
     </div>
     <div class="player-row"><span>🎾</span><div class="player-info">
       <div class="player-name">${escapeHtml(item.name1)}<span class="gender-tag ${item.gender1 === 'Nam' ? 'nam' : 'nu'}">${item.gender1}</span></div>
@@ -431,7 +432,7 @@ function calcEditTotalAge() {
   if (y1 && y2) {
     const a1 = CURRENT_YEAR - parseInt(y1), a2 = CURRENT_YEAR - parseInt(y2);
     el.textContent = 'Tổng tuổi: ' + (a1 + a2);
-    el.style.color = (a1 + a2) >= 90 ? 'var(--primary-blue)' : 'var(--error-red)';
+    el.style.color = (a1 + a2) >= MIN_AGE ? 'var(--primary-blue)' : 'var(--error-red)';
   } else {
     el.textContent = 'Tổng tuổi: --';
   }
@@ -468,7 +469,7 @@ async function saveEdit(id) {
   if (!yob1 || !yob2) { errEl.textContent = '⚠️ Vui lòng chọn năm sinh'; errEl.style.display = 'block'; return; }
   if (!/^0\d{9}$/.test(phone1) || !/^0\d{9}$/.test(phone2)) { errEl.textContent = '⚠️ SĐT phải 10 số, bắt đầu bằng 0'; errEl.style.display = 'block'; return; }
   const totalAge = (CURRENT_YEAR - yob1) + (CURRENT_YEAR - yob2);
-  if (totalAge < 90) { errEl.textContent = '⚠️ Tổng tuổi phải từ 90 trở lên (hiện tại: ' + totalAge + ')'; errEl.style.display = 'block'; return; }
+  if (totalAge < MIN_AGE) { errEl.textContent = '⚠️ Tổng tuổi phải từ ' + MIN_AGE + ' trở lên (hiện tại: ' + totalAge + ')'; errEl.style.display = 'block'; return; }
 
   const btn = document.getElementById('btnSave-' + id);
   btn.disabled = true; btn.textContent = '⏳ Đang lưu...';
@@ -499,7 +500,7 @@ async function saveEdit(id) {
           <span class="team-id">Đội #${seqNum}</span>
           <button class="btn-edit" onclick="startEdit(${id})">✏️ Sửa</button>
         </div>
-        <span class="age-badge ${totalAge < 90 ? 'warning' : ''}">👑 ${totalAge} tuổi</span>
+        <span class="age-badge ${totalAge < MIN_AGE ? 'warning' : ''}">👑 ${totalAge} tuổi</span>
       </div>
       <div class="player-row"><span>🎾</span><div class="player-info">
         <div class="player-name">${escapeHtml(name1)}<span class="gender-tag ${gender1 === 'Nam' ? 'nam' : 'nu'}">${gender1}</span></div>
@@ -568,7 +569,7 @@ async function exportToImage() {
       const totalAge = parseInt(item.total_age) || (age1 + age2);
       ctx.fillStyle = '#fff'; ctx.strokeStyle = '#e0e0e0'; ctx.lineWidth = 1;
       rr(ctx, PAD, y, W - 2 * PAD, BLOCK, 12); ctx.fill(); ctx.stroke();
-      ctx.fillStyle = totalAge < 90 ? '#dc3545' : '#28a745';
+      ctx.fillStyle = totalAge < MIN_AGE ? '#dc3545' : '#28a745';
       rr(ctx, PAD, y, 8, BLOCK, 4); ctx.fill();
 
       ctx.fillStyle = '#888'; ctx.font = '700 14px Montserrat, sans-serif';
@@ -576,7 +577,7 @@ async function exportToImage() {
       const badge = 'Tổng tuổi: ' + totalAge;
       ctx.font = '800 14px Montserrat, sans-serif';
       const bw = ctx.measureText(badge).width + 22;
-      ctx.fillStyle = totalAge < 90 ? '#dc3545' : '#0056b3';
+      ctx.fillStyle = totalAge < MIN_AGE ? '#dc3545' : '#0056b3';
       rr(ctx, W - PAD - 22 - bw, y + 12, bw, 24, 12); ctx.fill();
       ctx.fillStyle = '#fff'; ctx.textAlign = 'center'; ctx.fillText(badge, W - PAD - 22 - bw / 2, y + 29); ctx.textAlign = 'left';
 
