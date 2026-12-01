@@ -91,6 +91,7 @@
       justify-content: center;
       gap: 8px;
       -webkit-appearance: none;
+      font-family: 'Montserrat', sans-serif;
     }
     .btn-lookup:active { background: var(--light-blue); transform: scale(0.98); }
 
@@ -154,7 +155,7 @@
       border-color: var(--primary-blue);
     }
     
-    /* SỬA LỖI: Gender buttons đơn giản, không dùng radio ẩn */
+    /* GIỚI TÍNH: Dùng button thường, không dùng radio ẩn */
     .gender-group {
       display: flex;
       gap: 12px;
@@ -278,6 +279,7 @@
       display: none;
       box-shadow: 0 4px 12px rgba(40, 167, 69, 0.3);
       -webkit-appearance: none;
+      font-family: 'Montserrat', sans-serif;
     }
     .btn-submit:active { transform: scale(0.98); }
     .btn-submit:disabled { 
@@ -393,6 +395,7 @@
       font-size: 14px;
       transition: opacity 0.2s;
       -webkit-appearance: none;
+      font-family: 'Montserrat', sans-serif;
     }
     .btn-modal:active { opacity: 0.8; }
     .btn-confirm { background: var(--accent-green); color: white; }
@@ -444,6 +447,7 @@
       font-size: 14px;
       cursor: pointer;
       -webkit-appearance: none;
+      font-family: 'Montserrat', sans-serif;
     }
     .alert-btn:active { opacity: 0.8; }
 
@@ -666,7 +670,7 @@
   }
 
   // ==========================================
-  // SỬA LỖI: HÀM CHỌN GIỚI TÍNH (DÙNG BUTTON THAY VÌ RADIO)
+  // HÀM CHỌN GIỚI TÍNH (DÙNG BUTTON - HOẠT ĐỘNG 100% TRÊN MOBILE)
   // ==========================================
   function selectGender(playerNum, gender) {
     // Lưu giá trị vào hidden input
@@ -675,12 +679,17 @@
     // Cập nhật UI: bỏ active tất cả, thêm active cho nút được chọn
     document.getElementById('btn_gender' + playerNum + '_nam').classList.remove('active');
     document.getElementById('btn_gender' + playerNum + '_nu').classList.remove('active');
-    document.getElementById('btn_gender' + playerNum + '_' + (gender === 'Nam' ? 'nam' : 'nu')).classList.add('active');
     
-    // Gọi hàm populate dropdown năm sinh
+    if (gender === 'Nam') {
+      document.getElementById('btn_gender' + playerNum + '_nam').classList.add('active');
+    } else if (gender === 'Nữ') {
+      document.getElementById('btn_gender' + playerNum + '_nu').classList.add('active');
+    }
+    
+    // Populate dropdown năm sinh ngay lập tức
     updateYearDropdown(playerNum, gender);
     
-    // Validate form
+    // Validate form để cập nhật trạng thái
     validateForm();
   }
 
@@ -709,10 +718,9 @@
       }
     }
 
+    // Khôi phục giá trị cũ nếu có
     if (currentVal && select.querySelector('option[value="' + currentVal + '"]')) {
       select.value = currentVal;
-    } else {
-      select.value = "";
     }
   }
 
@@ -781,6 +789,7 @@
     return isValid && totalAge >= MIN_TOTAL_AGE && commitmentCheck.checked;
   }
 
+  // Gán sự kiện cho các input/select
   var formInputs = document.querySelectorAll('#registrationForm input, #registrationForm select');
   for (var i = 0; i < formInputs.length; i++) {
     formInputs[i].addEventListener('input', validateForm);
@@ -933,9 +942,13 @@
     document.getElementById('name' + playerNum).value = String(name).toUpperCase();
     document.getElementById('phone' + playerNum).value = phone;
     
-    // Gọi selectGender để set UI đúng
+    // Gọi selectGender để set UI đúng (bao gồm cả button active và dropdown năm sinh)
     selectGender(playerNum, gender);
-    document.getElementById('yob' + playerNum).value = yob;
+    
+    // Sau khi dropdown được populate, set giá trị năm sinh
+    setTimeout(function() {
+      document.getElementById('yob' + playerNum).value = yob;
+    }, 50);
   }
 
   function completeLoad() {
@@ -1021,7 +1034,7 @@
       errorTexts[i].style.display = 'none';
     }
     
-    // Reset gender buttons
+    // Reset gender buttons và hidden inputs
     document.getElementById('gender1').value = '';
     document.getElementById('gender2').value = '';
     document.getElementById('btn_gender1_nam').classList.remove('active');
