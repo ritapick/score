@@ -140,16 +140,11 @@
       -webkit-appearance: none;
       appearance: none;
     }
-    .form-group select:disabled {
-      background-color: #e9ecef;
-      color: #888;
-    }
     .form-group input:focus, .form-group select:focus {
       outline: none;
       border-color: var(--primary-blue);
     }
     
-    /* RADIO GIỚI TÍNH */
     .gender-group {
       display: flex;
       gap: 12px;
@@ -464,8 +459,8 @@
 
         <div class="form-group">
           <label class="field-label">Năm sinh *</label>
-          <select id="yob1" disabled>
-            <option value="">-- Chọn giới tính trước --</option>
+          <select id="yob1">
+            <option value="">-- Chọn năm sinh --</option>
           </select>
           <div class="error-text" id="err-yob1">Vui lòng chọn năm sinh</div>
         </div>
@@ -503,8 +498,8 @@
 
         <div class="form-group">
           <label class="field-label">Năm sinh *</label>
-          <select id="yob2" disabled>
-            <option value="">-- Chọn giới tính trước --</option>
+          <select id="yob2">
+            <option value="">-- Chọn năm sinh --</option>
           </select>
           <div class="error-text" id="err-yob2">Vui lòng chọn năm sinh</div>
         </div>
@@ -612,6 +607,10 @@
   
   const CURRENT_YEAR = 2026;
   const MIN_TOTAL_AGE = 90;
+  const MIN_YEAR = 1955;
+  const MAX_YEAR_NAM = 1986;
+  const MAX_YEAR_NU = 1987;
+  const MAX_YEAR_DEFAULT = 1987; // Range đầy đủ khi chưa chọn giới tính
 
   let tempSearchData = null;
   let currentEditId = null;
@@ -627,7 +626,47 @@
   }
 
   // ==========================================
-  // SỬA LỖI 1: DÙNG addEventListener THAY VÌ INLINE ONCHANGE
+  // KHỞI TẠO DROPDOWN NĂM SINH NGAY TỪ ĐẦU
+  // (Không cần chọn giới tính trước)
+  // ==========================================
+  function initYearDropdowns() {
+    populateYearDropdown(1, null);
+    populateYearDropdown(2, null);
+  }
+
+  // ==========================================
+  // POPULATE DROPDOWN
+  // - gender = null: hiển thị đầy đủ 1955-1987
+  // - gender = 'Nam': 1955-1986
+  // - gender = 'Nữ': 1955-1987
+  // ==========================================
+  function populateYearDropdown(playerNum, gender) {
+    var select = document.getElementById('yob' + playerNum);
+    var currentVal = select.value;
+    
+    select.innerHTML = '<option value="">-- Chọn năm sinh --</option>';
+
+    var maxYear = MAX_YEAR_DEFAULT;
+    if (gender === 'Nam') maxYear = MAX_YEAR_NAM;
+    else if (gender === 'Nữ') maxYear = MAX_YEAR_NU;
+    
+    for (var year = maxYear; year >= MIN_YEAR; year--) {
+      var opt = document.createElement('option');
+      opt.value = year;
+      opt.textContent = year;
+      select.appendChild(opt);
+    }
+    
+    // Giữ giá trị cũ nếu vẫn hợp lệ trong range mới
+    if (currentVal && select.querySelector('option[value="' + currentVal + '"]')) {
+      select.value = currentVal;
+    } else {
+      select.value = "";
+    }
+  }
+
+  // ==========================================
+  // LOGIC GIỚI TÍNH - RADIO BUTTON
   // ==========================================
   function setupGenderListeners() {
     var radioNames = ['gender1', 'gender2'];
@@ -648,9 +687,7 @@
 
   function onGenderChange(playerNum, gender) {
     if (isAutoUpdating) return;
-    if (!gender) return; // SỬA LỖI 2: Handle gender null
-    
-    console.log('onGenderChange:', playerNum, gender);
+    if (!gender) return;
     
     document.getElementById('gender' + playerNum).value = gender;
     updateGenderLabel(playerNum, gender);
@@ -674,50 +711,14 @@
     validateForm();
   }
 
-  // ==========================================
-  // SỬA LỖI 2: Handle gender null
-  // ==========================================
   function updateGenderLabel(playerNum, gender) {
     document.getElementById('lbl_g' + playerNum + '_nam').classList.remove('active');
     document.getElementById('lbl_g' + playerNum + '_nu').classList.remove('active');
     
-    if (!gender) return; // Không active label nào nếu gender null
+    if (!gender) return;
     
     var suffix = (gender === 'Nam') ? 'nam' : 'nu';
     document.getElementById('lbl_g' + playerNum + '_' + suffix).classList.add('active');
-  }
-
-  // ==========================================
-  // SỬA LỖI 2: Handle gender null + giữ giá trị cũ
-  // ==========================================
-  function populateYearDropdown(playerNum, gender) {
-    var select = document.getElementById('yob' + playerNum);
-    var currentVal = select.value;
-    
-    if (!gender) {
-      select.disabled = true;
-      select.innerHTML = '<option value="">-- Chọn giới tính trước --</option>';
-      return;
-    }
-    
-    select.disabled = false;
-    select.innerHTML = '<option value="">-- Chọn năm sinh --</option>';
-
-    var startYear = (gender === 'Nam') ? 1986 : 1987;
-    
-    for (var year = startYear; year >= 1955; year--) {
-      var opt = document.createElement('option');
-      opt.value = year;
-      opt.textContent = year;
-      select.appendChild(opt);
-    }
-    
-    // Giữ lại giá trị cũ nếu vẫn hợp lệ
-    if (currentVal && select.querySelector('option[value="' + currentVal + '"]')) {
-      select.value = currentVal;
-    }
-    
-    console.log('Dropdown populated:', playerNum, gender, 'options:', select.options.length);
   }
 
   function isValidPhone(phone) {
@@ -785,7 +786,6 @@
     return isValid && totalAge >= MIN_TOTAL_AGE && commitmentCheck.checked;
   }
 
-  // Gán sự kiện cho input/select
   var formInputs = document.querySelectorAll('#registrationForm input[type="text"], #registrationForm input[type="tel"], #registrationForm select');
   for (var i = 0; i < formInputs.length; i++) {
     formInputs[i].addEventListener('input', validateForm);
@@ -793,7 +793,6 @@
   }
   document.getElementById('commitmentCheck').addEventListener('change', validateForm);
 
-  // Uppercase tên
   document.getElementById('name1').addEventListener('input', function() {
     var pos = this.selectionStart;
     this.value = this.value.toUpperCase();
@@ -805,7 +804,6 @@
     this.setSelectionRange(pos, pos);
   });
 
-  // Giới hạn số điện thoại
   document.getElementById('phone1').addEventListener('input', function() {
     this.value = this.value.replace(/[^0-9]/g, '').slice(0, 10);
   });
@@ -869,7 +867,7 @@
       
       var vs = document.getElementById('verifyYob');
       vs.innerHTML = '<option value="">-- Chọn năm sinh --</option>';
-      for (var y = 1987; y >= 1955; y--) {
+      for (var y = MAX_YEAR_NU; y >= MIN_YEAR; y--) {
         var o = document.createElement('option');
         o.value = y;
         o.textContent = y;
@@ -914,7 +912,6 @@
     document.getElementById('name' + pn).value = String(name || '').toUpperCase();
     document.getElementById('phone' + pn).value = phone;
     
-    // Set radio button giới tính
     var radios = document.getElementsByName('gender' + pn);
     for (var i = 0; i < radios.length; i++) {
       radios[i].checked = (radios[i].value === gender);
@@ -1009,12 +1006,9 @@
     document.getElementById('lbl_g2_nam').classList.remove('active');
     document.getElementById('lbl_g2_nu').classList.remove('active');
     
-    var yob1 = document.getElementById('yob1');
-    var yob2 = document.getElementById('yob2');
-    yob1.innerHTML = '<option value="">-- Chọn giới tính trước --</option>';
-    yob1.disabled = true;
-    yob2.innerHTML = '<option value="">-- Chọn giới tính trước --</option>';
-    yob2.disabled = true;
+    // Populate lại dropdown với range đầy đủ (chưa chọn giới tính)
+    populateYearDropdown(1, null);
+    populateYearDropdown(2, null);
     
     currentEditId = null;
     tempSearchData = null;
@@ -1062,8 +1056,9 @@
   }
 
   // ==========================================
-  // KHỞI TẠO - GÁN EVENT LISTENER CHO RADIO
+  // KHỞI TẠO KHI PAGE LOAD
   // ==========================================
+  initYearDropdowns();
   setupGenderListeners();
 </script>
 
