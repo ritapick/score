@@ -1,0 +1,735 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="format-detection" content="telephone=no">
+  <title>Danh sách đăng ký - PICKLEBALL 100+ CHAMPIONSHIP</title>
+  <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;600;700;800&display=swap" rel="stylesheet">
+  <style>
+    :root { --primary-blue:#0056b3; --light-blue:#e3f2fd; --accent-green:#28a745; --error-red:#dc3545; --white:#fff; --gray-bg:#f4f7f6; --text-dark:#333; --warning:#ffc107; }
+    * { box-sizing:border-box; margin:0; padding:0; -webkit-tap-highlight-color:transparent; }
+    html, body { width:100%; overflow-x:hidden; }
+    body { font-family:'Montserrat',-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif; background:var(--gray-bg); color:var(--text-dark); line-height:1.6; padding:10px 10px 30px; }
+    .container { width:100%; max-width:480px; margin:0 auto; background:var(--white); border-radius:16px; box-shadow:0 8px 24px rgba(0,86,179,.1); overflow:hidden; border-top:6px solid var(--primary-blue); }
+    .header { background:linear-gradient(135deg,var(--primary-blue),#007bff); color:#fff; padding:20px 16px; text-align:center; }
+    .header h1 { font-size:18px; font-weight:800; text-transform:uppercase; letter-spacing:.5px; margin-bottom:4px; }
+    .header p { font-size:13px; font-weight:600; background:rgba(255,255,255,.2); display:inline-block; padding:4px 12px; border-radius:20px; }
+    .stats-bar { padding:12px 16px; background:var(--light-blue); color:var(--primary-blue); font-size:13px; font-weight:700; display:flex; justify-content:space-between; border-bottom:1px solid #d1e3f5; }
+    .action-bar { padding:12px 16px; border-bottom:1px solid #e9ecef; display:flex; gap:10px; flex-wrap:wrap; }
+    .btn-export { flex:1; min-width:calc(50% - 10px); padding:10px; background:var(--accent-green); color:#fff; border:none; border-radius:8px; font-size:12px; font-weight:700; cursor:pointer; font-family:'Montserrat',sans-serif; }
+    .btn-export:active { transform:scale(.96); } .btn-export:disabled { background:#ccc; cursor:not-allowed; }
+    .btn-excel { background:#107c41; }
+    .btn-image { background:var(--accent-green); }
+    .btn-refresh { width:44px; background:#fff; color:var(--primary-blue); border:2px solid var(--primary-blue); border-radius:8px; font-size:16px; cursor:pointer; }
+    .btn-refresh:active { transform:scale(.96); background:var(--light-blue); }
+    .list-container { padding:16px; min-height:200px; }
+    .team-card { background:#fff; border:1px solid #e9ecef; border-radius:12px; padding:16px; margin-bottom:16px; border-left:5px solid var(--accent-green); animation:fadeIn .4s ease; position:relative; }
+    .team-card.editing { border-left-color:var(--warning); box-shadow:0 0 0 2px var(--warning); }
+    @keyframes fadeIn { from{opacity:0;transform:translateY(10px);} to{opacity:1;transform:translateY(0);} }
+    .card-header { display:flex; justify-content:space-between; align-items:center; margin-bottom:12px; padding-bottom:10px; border-bottom:1px dashed #d1d9e6; }
+    .team-id-group { display:flex; align-items:center; gap:8px; }
+    .team-id { font-size:12px; font-weight:700; color:#888; text-transform:uppercase; }
+    .btn-edit { background:var(--primary-blue); color:#fff; border:none; border-radius:6px; padding:5px 10px; font-size:11px; font-weight:700; cursor:pointer; font-family:'Montserrat',sans-serif; }
+    .btn-edit:active { transform:scale(.95); }
+    .age-badge { background:var(--primary-blue); color:#fff; font-size:12px; font-weight:800; padding:4px 10px; border-radius:20px; }
+    .age-badge.warning { background:var(--error-red); }
+    .player-row { display:flex; gap:10px; margin-bottom:10px; font-size:14px; align-items:flex-start; }
+    .player-info { flex:1; }
+    .player-name { font-weight:700; text-transform:uppercase; }
+    .player-detail { font-size:12px; color:#666; }
+    .player-phone { font-size:12px; color:var(--primary-blue); font-weight:600; margin-top:2px; }
+    .gender-tag { padding:2px 6px; border-radius:4px; font-size:11px; font-weight:700; margin-left:6px; }
+    .gender-tag.nam { background:#e3f2fd; color:#0056b3; } .gender-tag.nu { background:#fce4ec; color:#c2185b; }
+    .card-footer { margin-top:12px; padding-top:10px; border-top:1px solid #f0f0f0; font-size:12px; color:#666; }
+    .loading-state, .empty-state { text-align:center; padding:40px 20px; color:#888; }
+    .spinner { width:40px; height:40px; border:4px solid var(--light-blue); border-top:4px solid var(--primary-blue); border-radius:50%; animation:spin 1s linear infinite; margin:0 auto 16px; }
+    @keyframes spin { to { transform:rotate(360deg); } }
+    .error-state { text-align:center; padding:24px 16px; }
+    .error-state .err-icon { font-size:40px; } .error-state .err-title { font-weight:800; color:var(--error-red); margin:8px 0; }
+    .error-state .err-detail { font-size:12px; color:#666; background:#fff5f5; border:1px solid #f5c6cb; border-radius:8px; padding:10px; text-align:left; word-break:break-word; margin-bottom:12px; font-family:monospace; white-space:pre-wrap; }
+    .btn-retry { padding:10px 24px; background:var(--primary-blue); color:#fff; border:none; border-radius:8px; font-weight:700; cursor:pointer; font-family:'Montserrat',sans-serif; }
+    .btn-load-more { width:calc(100% - 32px); margin:0 16px 20px; padding:14px; background:#fff; color:var(--primary-blue); border:2px solid var(--primary-blue); border-radius:10px; font-size:15px; font-weight:700; cursor:pointer; display:none; font-family:'Montserrat',sans-serif; }
+    .footer { text-align:center; padding:20px 16px; background:#e9ecef; color:#6c757d; font-size:13px; font-weight:700; }
+    .footer a { color:var(--primary-blue); text-decoration:none; }
+    .edit-form { background:#fffbe6; border:1px solid #ffe58f; border-radius:8px; padding:10px; margin-top:8px; }
+    .edit-row { margin-bottom:8px; }
+    .edit-row label { display:block; font-size:11px; font-weight:700; color:#555; margin-bottom:3px; }
+    .edit-row input, .edit-row select { width:100%; padding:7px 8px; border:1.5px solid #d1d9e6; border-radius:6px; font-size:13px; font-family:'Montserrat',sans-serif; }
+    .edit-row input:focus, .edit-row select:focus { outline:none; border-color:var(--primary-blue); }
+    .edit-actions { display:flex; gap:6px; margin-top:10px; }
+    .btn-save { flex:1; padding:8px; background:var(--accent-green); color:#fff; border:none; border-radius:6px; font-size:12px; font-weight:700; cursor:pointer; font-family:'Montserrat',sans-serif; }
+    .btn-save:disabled { background:#ccc; cursor:not-allowed; }
+    .btn-cancel { flex:1; padding:8px; background:#e9ecef; color:#333; border:none; border-radius:6px; font-size:12px; font-weight:700; cursor:pointer; font-family:'Montserrat',sans-serif; }
+    .btn-delete { flex:1; padding:8px; background:var(--error-red); color:#fff; border:none; border-radius:6px; font-size:12px; font-weight:700; cursor:pointer; font-family:'Montserrat',sans-serif; }
+    .btn-delete:disabled { background:#ccc; cursor:not-allowed; }
+    .edit-error { color:var(--error-red); font-size:11px; font-weight:700; margin-top:6px; display:none; }
+    .toast { position:fixed; top:20px; left:50%; transform:translateX(-50%); background:var(--accent-green); color:#fff; padding:10px 18px; border-radius:8px; font-size:13px; font-weight:700; z-index:9999; box-shadow:0 4px 12px rgba(0,0,0,.2); animation:slideIn .3s ease; }
+    .toast.error { background:var(--error-red); }
+    @keyframes slideIn { from{opacity:0;transform:translate(-50%,-20px);} to{opacity:1;transform:translate(-50%,0);} }
+    .modal-overlay { position:fixed; top:0; left:0; width:100%; height:100%; background:rgba(0,0,0,.5); display:none; justify-content:center; align-items:center; z-index:10000; padding:16px; }
+    .modal-overlay.show { display:flex; }
+    .modal-box { background:#fff; border-radius:14px; padding:24px 20px; max-width:340px; width:100%; text-align:center; box-shadow:0 10px 30px rgba(0,0,0,.3); animation:modalIn .25s ease; }
+    @keyframes modalIn { from{opacity:0;transform:scale(.9);} to{opacity:1;transform:scale(1);} }
+    .modal-icon { font-size:48px; margin-bottom:10px; }
+    .modal-title { font-size:16px; font-weight:800; color:var(--text-dark); margin-bottom:8px; }
+    .modal-msg { font-size:13px; color:#666; margin-bottom:18px; line-height:1.5; }
+    .modal-actions { display:flex; gap:10px; }
+    .modal-btn { flex:1; padding:11px; border:none; border-radius:8px; font-weight:700; font-size:14px; cursor:pointer; font-family:'Montserrat',sans-serif; }
+    .modal-btn.cancel { background:#e9ecef; color:#333; }
+    .modal-btn.confirm { background:var(--error-red); color:#fff; }
+    .modal-btn:active { transform:scale(.96); }
+  </style>
+</head>
+<body>
+
+<div class="container">
+  <div class="header">
+    <h1>Danh sách đăng ký</h1>
+    <p>PICKLEBALL 100+ CHAMPIONSHIP 2026</p>
+  </div>
+  <div class="stats-bar">
+    <span id="totalTeamsText">Đang kết nối...</span><span>🏆 2026</span>
+  </div>
+  <div class="action-bar">
+    <button class="btn-export btn-excel" id="excelBtn" onclick="exportToExcel()">📊 Xuất Excel</button>
+    <button class="btn-export btn-image" id="exportBtn" onclick="exportToImage()">📸 Xuất ảnh</button>
+    <button class="btn-refresh" onclick="fetchData(true)" title="Làm mới">🔄</button>
+  </div>
+  <div class="list-container" id="listContainer">
+    <div class="loading-state"><div class="spinner"></div><p>Đang kết nối dữ liệu...</p></div>
+  </div>
+  <button class="btn-load-more" id="loadMoreBtn" onclick="loadMore()">Xem thêm danh sách</button>
+  <div class="footer"><a href="https://www.facebook.com/RITA.LamDong" target="_blank" rel="noopener">LY DUNG RITA</a></div>
+</div>
+
+<!-- Modal xác nhận xóa -->
+<div class="modal-overlay" id="deleteModal">
+  <div class="modal-box">
+    <div class="modal-icon">⚠️</div>
+    <div class="modal-title">XÁC NHẬN XÓA ĐỘI</div>
+    <div class="modal-msg" id="deleteMsg">Bạn có chắc chắn muốn xóa đội này không? Hành động này không thể hoàn tác.</div>
+    <div class="modal-actions">
+      <button class="modal-btn cancel" onclick="closeDeleteModal()">Hủy</button>
+      <button class="modal-btn confirm" id="btnConfirmDelete" onclick="confirmDelete()">🗑️ Xóa</button>
+    </div>
+  </div>
+</div>
+
+<script>
+'use strict';
+
+// ==========================================
+// CẤU HÌNH
+// ==========================================
+const SUPABASE_URL = 'https://mvefkcaqvjflrgmaybev.supabase.co';
+const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im12ZWZrY2FxdmpmbHJnbWF5YmV2Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODY2MDAzOTksImV4cCI6MjEwMjE3NjM5OX0.vCY4_JlSBqi6QRh7DYWAe42Ot-pChKaVSHn7DY2C34Q';
+const TABLE = 'registrations';
+const CURRENT_YEAR = 2026;
+const MIN_AGE = 89;
+
+let currentPage = 0, pageSize = 15, isLoading = false, hasMore = true;
+let totalRecords = 0, orderColumn = 'id';
+let editingId = null, editData = null, pendingDeleteId = null;
+let allData = [];
+
+// ==========================================
+// REST API HELPER
+// ==========================================
+async function sbRequest(method, params = {}, body = null) {
+  const qs = Object.entries(params).map(([k, v]) => encodeURIComponent(k) + '=' + encodeURIComponent(v)).join('&');
+  const opts = {
+    method,
+    headers: {
+      'apikey': SUPABASE_ANON_KEY,
+      'Authorization': 'Bearer ' + SUPABASE_ANON_KEY,
+      'Content-Type': 'application/json',
+      'Prefer': 'count=exact,return=representation'
+    }
+  };
+  if (body) opts.body = JSON.stringify(body);
+  const res = await fetch(SUPABASE_URL + '/rest/v1/' + TABLE + (qs ? '?' + qs : ''), opts);
+  const json = await res.json().catch(() => null);
+  if (!res.ok) {
+    const msg = (json && (json.message || json.error)) || ('HTTP ' + res.status);
+    throw new Error(msg);
+  }
+  let total = null;
+  const cr = res.headers.get('content-range');
+  if (cr && cr.includes('/')) total = parseInt(cr.split('/')[1], 10);
+  return { data: Array.isArray(json) ? json : (json ? [json] : []), total };
+}
+
+async function sbGet(params) {
+  const p = { ...params, select: '*' };
+  if (orderColumn) p.order = orderColumn + '.asc';
+  return sbRequest('GET', p);
+}
+
+async function sbUpdate(id, data) {
+  return sbRequest('PATCH', { id: 'eq.' + id }, data);
+}
+
+async function sbDelete(id) {
+  return sbRequest('DELETE', { id: 'eq.' + id });
+}
+
+// ==========================================
+// TOAST
+// ==========================================
+function showToast(msg, isError = false) {
+  const t = document.createElement('div');
+  t.className = 'toast' + (isError ? ' error' : '');
+  t.textContent = msg;
+  document.body.appendChild(t);
+  setTimeout(() => { t.style.opacity = '0'; t.style.transition = 'opacity .3s'; }, 2000);
+  setTimeout(() => t.remove(), 2400);
+}
+
+// ==========================================
+// MODAL XÓA
+// ==========================================
+function openDeleteModal(id, teamName) {
+  pendingDeleteId = id;
+  document.getElementById('deleteMsg').textContent = `Bạn có chắc chắn muốn xóa đội "${teamName}" không? Hành động này không thể hoàn tác.`;
+  document.getElementById('deleteModal').classList.add('show');
+}
+
+function closeDeleteModal() {
+  document.getElementById('deleteModal').classList.remove('show');
+  pendingDeleteId = null;
+}
+
+async function confirmDelete() {
+  if (!pendingDeleteId) return;
+  const id = pendingDeleteId;
+  const btn = document.getElementById('btnConfirmDelete');
+  btn.disabled = true; btn.textContent = '⏳ Đang xóa...';
+
+  try {
+    await sbDelete(id);
+    allData = allData.filter(x => x.id !== id);
+    const card = document.getElementById('card-' + id);
+    if (card) {
+      card.style.transition = 'opacity .3s, transform .3s';
+      card.style.opacity = '0';
+      card.style.transform = 'translateX(-30px)';
+      setTimeout(() => card.remove(), 300);
+    }
+    totalRecords = Math.max(0, totalRecords - 1);
+    updateStats();
+    closeDeleteModal();
+    showToast('✅ Đã xóa đội thành công!');
+    if (editingId === id) { editingId = null; editData = null; }
+  } catch (err) {
+    console.error(err);
+    showToast('❌ Lỗi khi xóa: ' + err.message, true);
+  } finally {
+    btn.disabled = false; btn.textContent = '🗑️ Xóa';
+  }
+}
+
+// ==========================================
+// HIỂN THỊ LỖI
+// ==========================================
+function showError(title, detail) {
+  document.getElementById('totalTeamsText').textContent = '❌ Lỗi kết nối';
+  document.getElementById('listContainer').innerHTML =
+    '<div class="error-state"><div class="err-icon">⚠️</div>' +
+    '<div class="err-title">' + escapeHtml(title) + '</div>' +
+    '<div class="err-detail">' + escapeHtml(detail || '') + '</div>' +
+    '<button class="btn-retry" onclick="fetchData(true)">🔄 Thử lại</button></div>';
+  document.getElementById('loadMoreBtn').style.display = 'none';
+}
+
+// ==========================================
+// TẢI DỮ LIỆU
+// ==========================================
+async function fetchData(reset = false) {
+  if (isLoading) return;
+  isLoading = true;
+  if (reset) {
+    currentPage = 0; hasMore = true;
+    editingId = null; editData = null;
+    document.getElementById('listContainer').innerHTML =
+      '<div class="loading-state"><div class="spinner"></div><p>Đang tìm kiếm...</p></div>';
+    document.getElementById('loadMoreBtn').style.display = 'none';
+  } else {
+    document.getElementById('loadMoreBtn').disabled = true;
+    document.getElementById('loadMoreBtn').textContent = 'Đang tải...';
+  }
+
+  try {
+    const from = currentPage * pageSize, to = from + pageSize - 1;
+    let result;
+    try {
+      result = await sbGet({ limit: to - from + 1, offset: from, 'row_status': 'eq.active' });
+    } catch (e) {
+      if (/does not exist/i.test(e.message)) {
+        orderColumn = orderColumn === 'id' ? 'created_at' : null;
+        result = await sbGet({ limit: to - from + 1, offset: from, 'row_status': 'eq.active' });
+      } else throw e;
+    }
+
+    totalRecords = result.total || result.data.length;
+    updateStats();
+    if (reset) { document.getElementById('listContainer').innerHTML = ''; allData = []; }
+
+    if (result.data.length > 0) {
+      allData = allData.concat(result.data);
+      renderCards(result.data);
+      hasMore = result.data.length === pageSize;
+    } else {
+      if (reset) document.getElementById('listContainer').innerHTML =
+        '<div class="empty-state"><p style="font-size:40px">📭</p><p>Chưa có đội nào đăng ký.</p></div>';
+      hasMore = false;
+    }
+    const btn = document.getElementById('loadMoreBtn');
+    btn.style.display = hasMore ? 'block' : 'none';
+    btn.disabled = false; btn.textContent = 'Xem thêm danh sách';
+  } catch (err) {
+    console.error(err);
+    let hint = '';
+    if (/Failed to fetch|NetworkError/i.test(err.message)) hint = '\n→ Máy không có mạng hoặc Supabase đang bị chặn.';
+    if (/permission|policy|401|403/i.test(err.message)) hint = '\n→ Cần bật policy SELECT/UPDATE/DELETE trên Supabase.';
+    if (/relation .* does not exist|Could not find/i.test(err.message)) hint = '\n→ Sai tên bảng "' + TABLE + '".';
+    if (reset) showError('Không tải được dữ liệu', err.message + hint);
+  } finally { isLoading = false; }
+}
+
+function loadMore() { if (hasMore && !isLoading) { currentPage++; fetchData(false); } }
+function updateStats() {
+  document.getElementById('totalTeamsText').textContent = 'Tổng số đội đã đăng ký: ' + totalRecords;
+}
+
+// ==========================================
+// RENDER THẺ
+// ==========================================
+function renderCards(data) {
+  const c = document.getElementById('listContainer');
+  data.forEach((item, index) => {
+    const seqNum = currentPage * pageSize + index + 1;
+    const age1 = CURRENT_YEAR - (parseInt(item.yob1) || CURRENT_YEAR);
+    const age2 = CURRENT_YEAR - (parseInt(item.yob2) || CURRENT_YEAR);
+    const totalAge = parseInt(item.total_age) || (age1 + age2);
+    const card = document.createElement('div');
+    card.className = 'team-card';
+    card.id = 'card-' + item.id;
+    card.dataset.id = item.id;
+    card.innerHTML = buildCardHTML(item, age1, age2, totalAge, seqNum);
+    c.appendChild(card);
+  });
+}
+
+function buildCardHTML(item, age1, age2, totalAge, seqNum) {
+  return `
+    <div class="card-header">
+      <div class="team-id-group">
+        <span class="team-id">Đội #${seqNum}</span>
+        <button class="btn-edit" onclick="startEdit(${item.id})">✏️ Sửa</button>
+      </div>
+      <span class="age-badge ${totalAge < MIN_AGE ? 'warning' : ''}">👑 ${totalAge} tuổi</span>
+    </div>
+    <div class="player-row"><span>🎾</span><div class="player-info">
+      <div class="player-name">${escapeHtml(item.name1)}<span class="gender-tag ${item.gender1 === 'Nam' ? 'nam' : 'nu'}">${item.gender1}</span></div>
+      <div class="player-detail">Năm sinh: ${item.yob1} (${age1} tuổi)</div>
+      <div class="player-phone">📱 ${escapeHtml(item.phone1 || '')}</div>
+    </div></div>
+    <div class="player-row"><span>🎾</span><div class="player-info">
+      <div class="player-name">${escapeHtml(item.name2)}<span class="gender-tag ${item.gender2 === 'Nam' ? 'nam' : 'nu'}">${item.gender2}</span></div>
+      <div class="player-detail">Năm sinh: ${item.yob2} (${age2} tuổi)</div>
+      <div class="player-phone">📱 ${escapeHtml(item.phone2 || '')}</div>
+    </div></div>
+    <div id="editForm-${item.id}" style="display:none"></div>
+  `;
+}
+
+// ==========================================
+// CHẾ ĐỘ CHỈNH SỬA INLINE
+// ==========================================
+function startEdit(id) {
+  if (editingId && editingId !== id) {
+    showToast('⚠️ Vui lòng lưu hoặc hủy bản ghi đang sửa trước', true);
+    return;
+  }
+  const item = allData.find(x => x.id === id);
+  if (!item) return;
+
+  editingId = id;
+  editData = { ...item };
+
+  const card = document.getElementById('card-' + id);
+  card.classList.add('editing');
+  const formEl = document.getElementById('editForm-' + id);
+  formEl.style.display = 'block';
+  formEl.innerHTML = buildEditFormHTML(item);
+
+  const editBtn = card.querySelector('.btn-edit');
+  if (editBtn) editBtn.style.display = 'none';
+  formEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+}
+
+function buildEditFormHTML(item) {
+  const genderOptions = (val) => `
+    <option value="Nam" ${val === 'Nam' ? 'selected' : ''}>Nam</option>
+    <option value="Nữ" ${val === 'Nữ' ? 'selected' : ''}>Nữ</option>`;
+  const yearOptions = (val, gender) => {
+    const min = 1955;
+    const max = gender === 'Nam' ? 1986 : 1987;
+    let html = '<option value="">-- Chọn năm sinh --</option>';
+    for (let y = max; y >= min; y--) html += `<option value="${y}" ${y == val ? 'selected' : ''}>${y}</option>`;
+    return html;
+  };
+  const teamName = (item.name1 || '') + ' & ' + (item.name2 || '');
+  return `
+    <div class="edit-form">
+      <div class="edit-row"><label>VĐV 1 - Họ tên *</label>
+        <input type="text" id="e_name1" value="${escapeHtml(item.name1 || '')}"></div>
+      <div class="edit-row"><label>VĐV 1 - Giới tính *</label>
+        <select id="e_gender1" onchange="updateEditYears(1)">${genderOptions(item.gender1)}</select></div>
+      <div class="edit-row"><label>VĐV 1 - Năm sinh *</label>
+        <select id="e_yob1">${yearOptions(item.yob1, item.gender1)}</select></div>
+      <div class="edit-row"><label>VĐV 1 - SĐT *</label>
+        <input type="tel" id="e_phone1" value="${escapeHtml(item.phone1 || '')}" maxlength="10" inputmode="numeric"></div>
+      <div class="edit-row"><label>VĐV 2 - Họ tên *</label>
+        <input type="text" id="e_name2" value="${escapeHtml(item.name2 || '')}"></div>
+      <div class="edit-row"><label>VĐV 2 - Giới tính *</label>
+        <select id="e_gender2" onchange="updateEditYears(2)">${genderOptions(item.gender2)}</select></div>
+      <div class="edit-row"><label>VĐV 2 - Năm sinh *</label>
+        <select id="e_yob2">${yearOptions(item.yob2, item.gender2)}</select></div>
+      <div class="edit-row"><label>VĐV 2 - SĐT *</label>
+        <input type="tel" id="e_phone2" value="${escapeHtml(item.phone2 || '')}" maxlength="10" inputmode="numeric"></div>
+      <div id="editTotalAge" style="text-align:center;font-weight:800;color:var(--primary-blue);font-size:18px;margin:6px 0;">Tổng tuổi: ${item.total_age || 0}</div>
+      <div id="editError" class="edit-error"></div>
+      <div class="edit-actions">
+        <button class="btn-delete" onclick="requestDelete(${item.id}, '${escapeHtml(teamName).replace(/'/g, "\\'")}')">🗑️ Xóa đội</button>
+        <button class="btn-cancel" onclick="cancelEdit(${item.id})">Hủy</button>
+        <button class="btn-save" id="btnSave-${item.id}" onclick="saveEdit(${item.id})">💾 Lưu</button>
+      </div>
+    </div>`;
+}
+
+function updateEditYears(playerNum) {
+  const gender = document.getElementById('e_gender' + playerNum).value;
+  const select = document.getElementById('e_yob' + playerNum);
+  const currentVal = select.value;
+  const min = 1955, max = gender === 'Nam' ? 1986 : 1987;
+  select.innerHTML = '<option value="">-- Chọn năm sinh --</option>';
+  for (let y = max; y >= min; y--) {
+    const opt = document.createElement('option');
+    opt.value = y; opt.textContent = y;
+    if (y == currentVal) opt.selected = true;
+    select.appendChild(opt);
+  }
+  calcEditTotalAge();
+}
+
+function calcEditTotalAge() {
+  const y1 = document.getElementById('e_yob1').value;
+  const y2 = document.getElementById('e_yob2').value;
+  const el = document.getElementById('editTotalAge');
+  if (y1 && y2) {
+    const a1 = CURRENT_YEAR - parseInt(y1), a2 = CURRENT_YEAR - parseInt(y2);
+    el.textContent = 'Tổng tuổi: ' + (a1 + a2);
+    el.style.color = (a1 + a2) >= MIN_AGE ? 'var(--primary-blue)' : 'var(--error-red)';
+  } else {
+    el.textContent = 'Tổng tuổi: --';
+  }
+}
+
+function cancelEdit(id) {
+  const card = document.getElementById('card-' + id);
+  card.classList.remove('editing');
+  document.getElementById('editForm-' + id).style.display = 'none';
+  const editBtn = card.querySelector('.btn-edit');
+  if (editBtn) editBtn.style.display = 'block';
+  editingId = null; editData = null;
+}
+
+function requestDelete(id, teamName) {
+  openDeleteModal(id, teamName);
+}
+
+async function saveEdit(id) {
+  const name1 = document.getElementById('e_name1').value.trim().toUpperCase();
+  const gender1 = document.getElementById('e_gender1').value;
+  const yob1 = parseInt(document.getElementById('e_yob1').value);
+  const phone1 = document.getElementById('e_phone1').value.trim();
+  const name2 = document.getElementById('e_name2').value.trim().toUpperCase();
+  const gender2 = document.getElementById('e_gender2').value;
+  const yob2 = parseInt(document.getElementById('e_yob2').value);
+  const phone2 = document.getElementById('e_phone2').value.trim();
+
+  const errEl = document.getElementById('editError');
+  errEl.style.display = 'none';
+
+  if (!name1 || !name2) { errEl.textContent = '⚠️ Vui lòng nhập đầy đủ họ tên'; errEl.style.display = 'block'; return; }
+  if (!gender1 || !gender2) { errEl.textContent = '⚠️ Vui lòng chọn giới tính'; errEl.style.display = 'block'; return; }
+  if (!yob1 || !yob2) { errEl.textContent = '⚠️ Vui lòng chọn năm sinh'; errEl.style.display = 'block'; return; }
+  if (!/^0\d{9}$/.test(phone1) || !/^0\d{9}$/.test(phone2)) { errEl.textContent = '⚠️ SĐT phải 10 số, bắt đầu bằng 0'; errEl.style.display = 'block'; return; }
+  const totalAge = (CURRENT_YEAR - yob1) + (CURRENT_YEAR - yob2);
+  if (totalAge < MIN_AGE) { errEl.textContent = '⚠️ Tổng tuổi phải từ ' + MIN_AGE + ' trở lên (hiện tại: ' + totalAge + ')'; errEl.style.display = 'block'; return; }
+
+  const btn = document.getElementById('btnSave-' + id);
+  btn.disabled = true; btn.textContent = '⏳ Đang lưu...';
+
+  try {
+    const payload = {
+      name1, gender1, yob1, phone1,
+      name2, gender2, yob2, phone2,
+      total_age: totalAge,
+      updated_at: new Date().toISOString()
+    };
+    await sbUpdate(id, payload);
+
+    const idx = allData.findIndex(x => x.id === id);
+    if (idx !== -1) allData[idx] = { ...allData[idx], ...payload };
+
+    showToast('✅ Đã lưu thành công!');
+    cancelEdit(id);
+
+    const card = document.getElementById('card-' + id);
+    const age1 = CURRENT_YEAR - yob1, age2 = CURRENT_YEAR - yob2;
+    const seqNum = allData.findIndex(x => x.id === id) + 1;
+    card.classList.remove('editing');
+    card.innerHTML = `
+      <div class="card-header">
+        <div class="team-id-group">
+          <span class="team-id">Đội #${seqNum}</span>
+          <button class="btn-edit" onclick="startEdit(${id})">✏️ Sửa</button>
+        </div>
+        <span class="age-badge ${totalAge < MIN_AGE ? 'warning' : ''}">👑 ${totalAge} tuổi</span>
+      </div>
+      <div class="player-row"><span>🎾</span><div class="player-info">
+        <div class="player-name">${escapeHtml(name1)}<span class="gender-tag ${gender1 === 'Nam' ? 'nam' : 'nu'}">${gender1}</span></div>
+        <div class="player-detail">Năm sinh: ${yob1} (${age1} tuổi)</div>
+        <div class="player-phone">📱 ${escapeHtml(phone1)}</div>
+      </div></div>
+      <div class="player-row"><span>🎾</span><div class="player-info">
+        <div class="player-name">${escapeHtml(name2)}<span class="gender-tag ${gender2 === 'Nam' ? 'nam' : 'nu'}">${gender2}</span></div>
+        <div class="player-detail">Năm sinh: ${yob2} (${age2} tuổi)</div>
+        <div class="player-phone">📱 ${escapeHtml(phone2)}</div>
+      </div></div>
+      <div id="editForm-${id}" style="display:none"></div>`;
+  } catch (err) {
+    console.error(err);
+    errEl.textContent = '❌ Lỗi: ' + err.message;
+    errEl.style.display = 'block';
+    showToast('❌ Lưu thất bại', true);
+  } finally {
+    btn.disabled = false; btn.textContent = '💾 Lưu';
+  }
+}
+
+// ==========================================
+// XUẤT EXCEL (SheetJS CDN + CSV fallback)
+// ==========================================
+function loadScript(src) {
+  return new Promise((resolve, reject) => {
+    const s = document.createElement('script');
+    s.src = src;
+    s.onload = resolve;
+    s.onerror = () => reject(new Error('CDN lỗi: ' + src));
+    document.head.appendChild(s);
+  });
+}
+
+async function ensureSheetJS() {
+  if (window.XLSX) return;
+  const cdns = [
+    'https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js',
+    'https://unpkg.com/xlsx@0.18.5/dist/xlsx.full.min.js'
+  ];
+  for (const url of cdns) {
+    try { await loadScript(url); if (window.XLSX) return; } catch (e) {}
+  }
+  throw new Error('Không tải được thư viện Excel');
+}
+
+// Fallback: xuất CSV có BOM UTF-8 (Excel mở được tiếng Việt)
+function exportCSV(data) {
+  const BOM = '\uFEFF';
+  const headers = ['STT', 'Tên VĐV 1', 'Giới tính', 'Năm sinh', 'Tuổi', 'SĐT', 'Tên VĐV 2', 'Giới tính', 'Năm sinh', 'Tuổi', 'SĐT', 'Tổng tuổi'];
+  const rows = data.map((item, i) => {
+    const age1 = CURRENT_YEAR - (parseInt(item.yob1) || CURRENT_YEAR);
+    const age2 = CURRENT_YEAR - (parseInt(item.yob2) || CURRENT_YEAR);
+    const totalAge = parseInt(item.total_age) || (age1 + age2);
+    return [
+      i + 1,
+      item.name1 || '', item.gender1 || '', item.yob1 || '', age1, item.phone1 || '',
+      item.name2 || '', item.gender2 || '', item.yob2 || '', age2, item.phone2 || '',
+      totalAge
+    ];
+  });
+  const csv = [headers, ...rows].map(r => r.map(c => `"${String(c).replace(/"/g, '""')}"`).join(',')).join('\n');
+  const blob = new Blob([BOM + csv], { type: 'text/csv;charset=utf-8;' });
+  const link = document.createElement('a');
+  link.href = URL.createObjectURL(blob);
+  link.download = 'Danh_Sach_Pickleball_100_' + new Date().toISOString().slice(0, 10).replace(/-/g, '') + '.csv';
+  link.click();
+  URL.revokeObjectURL(link.href);
+}
+
+async function exportToExcel() {
+  const btn = document.getElementById('excelBtn');
+  const old = btn.innerHTML;
+  btn.innerHTML = '⏳ Đang tạo...'; btn.disabled = true;
+  try {
+    const { data } = await sbGet({ limit: 1000, 'row_status': 'eq.active' });
+    if (!data.length) { alert('Không có dữ liệu để xuất!'); return; }
+
+    try {
+      await ensureSheetJS();
+      const XLSX = window.XLSX;
+
+      // Dữ liệu cho sheet
+      const aoa = [];
+      // Row 1: Tiêu đề (merge)
+      aoa.push(['DANH SÁCH ĐĂNG KÝ - PICKLEBALL 100+ CHAMPIONSHIP 2026']);
+      aoa.push(['Ngày xuất: ' + new Date().toLocaleDateString('vi-VN') + '   |   Tổng số đội: ' + data.length]);
+      aoa.push([]);
+      // Row 3: Headers
+      aoa.push(['STT', 'Tên VĐV 1', 'Giới tính', 'Năm sinh', 'Tuổi', 'SĐT', 'Tên VĐV 2', 'Giới tính', 'Năm sinh', 'Tuổi', 'SĐT', 'Tổng tuổi']);
+
+      data.forEach((item, i) => {
+        const age1 = CURRENT_YEAR - (parseInt(item.yob1) || CURRENT_YEAR);
+        const age2 = CURRENT_YEAR - (parseInt(item.yob2) || CURRENT_YEAR);
+        const totalAge = parseInt(item.total_age) || (age1 + age2);
+        aoa.push([
+          i + 1,
+          item.name1 || '', item.gender1 || '', item.yob1 || '', age1, item.phone1 || '',
+          item.name2 || '', item.gender2 || '', item.yob2 || '', age2, item.phone2 || '',
+          totalAge
+        ]);
+      });
+
+      // Row cuối: tổng kết
+      aoa.push([]);
+      aoa.push(['', '', '', '', '', '', '', '', '', '', 'TỔNG:', data.length + ' đội']);
+
+      const ws = XLSX.utils.aoa_to_sheet(aoa);
+
+      // Merge title row
+      ws['!merges'] = [
+        { s: { r: 0, c: 0 }, e: { r: 0, c: 11 } },
+        { s: { r: 1, c: 0 }, e: { r: 1, c: 11 } },
+        { s: { r: aoa.length - 1, c: 10 }, e: { r: aoa.length - 1, c: 11 } }
+      ];
+
+      // Column widths
+      ws['!cols'] = [
+        { wch: 5 }, { wch: 25 }, { wch: 10 }, { wch: 10 }, { wch: 6 }, { wch: 13 },
+        { wch: 25 }, { wch: 10 }, { wch: 10 }, { wch: 6 }, { wch: 13 }, { wch: 10 }
+      ];
+
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, ws, 'Danh sách đăng ký');
+
+      const fname = 'Danh_Sach_Pickleball_100_' + new Date().toISOString().slice(0, 10).replace(/-/g, '') + '.xlsx';
+      XLSX.writeFile(wb, fname);
+      showToast('✅ Đã xuất Excel thành công!');
+    } catch (sheetErr) {
+      console.warn('SheetJS lỗi, dùng CSV fallback:', sheetErr);
+      exportCSV(data);
+      showToast('✅ Đã xuất CSV (mở bằng Excel)!');
+    }
+  } catch (err) {
+    console.error(err);
+    showToast('❌ Lỗi: ' + err.message, true);
+  } finally {
+    btn.innerHTML = old; btn.disabled = false;
+  }
+}
+
+// ==========================================
+// XUẤT ẢNH (KHÔNG CÓ SĐT)
+// ==========================================
+function rr(ctx, x, y, w, h, r) {
+  ctx.beginPath();
+  ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r);
+  ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath();
+}
+function fit(ctx, text, maxW) {
+  if (ctx.measureText(text).width <= maxW) return text;
+  let t = text;
+  while (t.length && ctx.measureText(t + '…').width > maxW) t = t.slice(0, -1);
+  return t + '…';
+}
+
+async function exportToImage() {
+  const btn = document.getElementById('exportBtn');
+  const old = btn.innerHTML;
+  btn.innerHTML = '⏳ Đang tạo ảnh...'; btn.disabled = true;
+  try {
+    const { data } = await sbGet({ limit: 1000, 'row_status': 'eq.active' });
+    if (!data.length) { alert('Không có dữ liệu để xuất!'); return; }
+    try { await document.fonts.ready; } catch (e) {}
+
+    const W = 900, PAD = 36, BLOCK = 110, GAP = 14;
+    const H = 170 + data.length * (BLOCK + GAP) + 110;
+    const cv = document.createElement('canvas'), scale = 2;
+    cv.width = W * scale; cv.height = H * scale;
+    const ctx = cv.getContext('2d'); ctx.scale(scale, scale);
+
+    ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, W, H);
+    ctx.fillStyle = '#0056b3'; ctx.fillRect(0, 0, W, 118);
+    ctx.textAlign = 'center'; ctx.fillStyle = '#fff';
+    ctx.font = '800 32px Montserrat, sans-serif'; ctx.fillText('DANH SÁCH ĐĂNG KÝ', W / 2, 52);
+    ctx.font = '700 19px Montserrat, sans-serif'; ctx.fillStyle = '#cfe6ff';
+    ctx.fillText('PICKLEBALL 100+ CHAMPIONSHIP 2026', W / 2, 88);
+    ctx.textAlign = 'left'; ctx.fillStyle = '#666'; ctx.font = '600 15px Montserrat, sans-serif';
+    ctx.fillText(`Tổng số đội: ${data.length}   |   Ngày xuất: ${new Date().toLocaleDateString('vi-VN')}`, PAD, 150);
+
+    let y = 168;
+    data.forEach((item, i) => {
+      const age1 = CURRENT_YEAR - (parseInt(item.yob1) || CURRENT_YEAR);
+      const age2 = CURRENT_YEAR - (parseInt(item.yob2) || CURRENT_YEAR);
+      const totalAge = parseInt(item.total_age) || (age1 + age2);
+      ctx.fillStyle = '#fff'; ctx.strokeStyle = '#e0e0e0'; ctx.lineWidth = 1;
+      rr(ctx, PAD, y, W - 2 * PAD, BLOCK, 12); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = totalAge < MIN_AGE ? '#dc3545' : '#28a745';
+      rr(ctx, PAD, y, 8, BLOCK, 4); ctx.fill();
+
+      ctx.fillStyle = '#888'; ctx.font = '700 14px Montserrat, sans-serif';
+      ctx.fillText('ĐỘI #' + (i + 1), PAD + 22, y + 28);
+      const badge = 'Tổng tuổi: ' + totalAge;
+      ctx.font = '800 14px Montserrat, sans-serif';
+      const bw = ctx.measureText(badge).width + 22;
+      ctx.fillStyle = totalAge < MIN_AGE ? '#dc3545' : '#0056b3';
+      rr(ctx, W - PAD - 22 - bw, y + 12, bw, 24, 12); ctx.fill();
+      ctx.fillStyle = '#fff'; ctx.textAlign = 'center'; ctx.fillText(badge, W - PAD - 22 - bw / 2, y + 29); ctx.textAlign = 'left';
+
+      ctx.fillStyle = '#333'; ctx.font = '700 15px Montserrat, sans-serif';
+      ctx.fillText('🎾 ' + fit(ctx, String(item.name1) + '  (' + item.gender1 + ', SN: ' + item.yob1 + ', ' + age1 + ' tuổi)', W - 2 * PAD - 44), PAD + 22, y + 62);
+      ctx.fillText('🎾 ' + fit(ctx, String(item.name2) + '  (' + item.gender2 + ', SN: ' + item.yob2 + ', ' + age2 + ' tuổi)', W - 2 * PAD - 44), PAD + 22, y + 88);
+
+      y += BLOCK + GAP;
+    });
+
+    ctx.strokeStyle = '#ccc'; ctx.setLineDash([6, 6]);
+    ctx.beginPath(); ctx.moveTo(PAD, y + 10); ctx.lineTo(W - PAD, y + 10); ctx.stroke(); ctx.setLineDash([]);
+    ctx.textAlign = 'center'; ctx.fillStyle = '#666'; ctx.font = '600 14px Montserrat, sans-serif';
+    ctx.fillText('Xác nhận bởi Ban Tổ Chức', W / 2, y + 40);
+    ctx.fillStyle = '#0056b3'; ctx.font = '800 16px Montserrat, sans-serif';
+    ctx.fillText('PICKLEBALL 100+ CHAMPIONSHIP', W / 2, y + 64);
+
+    const link = document.createElement('a');
+    link.download = 'Danh_Sach_Pickleball_100_' + new Date().toISOString().slice(0, 10).replace(/-/g, '') + '.png';
+    link.href = cv.toDataURL('image/png'); link.click();
+    showToast('✅ Đã xuất ảnh thành công!');
+  } catch (err) {
+    console.error(err); showToast('❌ Lỗi: ' + err.message, true);
+  } finally { btn.innerHTML = old; btn.disabled = false; }
+}
+
+function escapeHtml(t) { if (t == null) return ''; const d = document.createElement('div'); d.appendChild(document.createTextNode(String(t))); return d.innerHTML; }
+
+// ==========================================
+// KHỞI ĐỘNG
+// ==========================================
+document.addEventListener('DOMContentLoaded', () => fetchData(true));
+</script>
+</body>
+</html>
