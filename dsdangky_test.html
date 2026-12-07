@@ -6,7 +6,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="format-detection" content="telephone=no">
-  <title>Danh sách đăng ký - PICKLEBALL 100+ CHAMPIONSHIP (Tour 3)</title>
+  <title>Danh sách đăng ký - PICKLEBALL 100+ CHAMPIONSHIP (Tour 4)</title>
   <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;600;700;800&display=swap" rel="stylesheet">
   <style>
     :root { --primary-blue:#0056b3; --light-blue:#e3f2fd; --accent-green:#28a745; --error-red:#dc3545; --white:#fff; --gray-bg:#f4f7f6; --text-dark:#333; --warning:#ffc107; }
@@ -90,7 +90,7 @@
   <div class="header">
     <h1>Danh sách đăng ký</h1>
     <p>PICKLEBALL 100+ CHAMPIONSHIP <br> Đôi Nam Nữ 90+</p>
-    <div class="tour-badge">🎟️ TOUR 3</div>
+    <div class="tour-badge">🎟️ TOUR 4</div>
   </div>
   <div class="stats-bar">
     <span id="totalTeamsText">Đang kết nối...</span><span>🏆 2026</span>
@@ -338,7 +338,7 @@ async function fetchData(reset = false) {
       hasMore = result.data.length === pageSize;
     } else {
       if (reset) document.getElementById('listContainer').innerHTML =
-        '<div class="empty-state"><p style="font-size:40px">📭</p><p>Chưa có đội nào đăng ký Tour 3.</p></div>';
+        '<div class="empty-state"><p style="font-size:40px">📭</p><p>Chưa có đội nào đăng ký Tour 4.</p></div>';
       hasMore = false;
     }
     const btn = document.getElementById('loadMoreBtn');
@@ -356,7 +356,7 @@ async function fetchData(reset = false) {
 
 function loadMore() { if (hasMore && !isLoading) { currentPage++; fetchData(false); } }
 function updateStats() {
-  document.getElementById('totalTeamsText').textContent = 'Tour 3 - Tổng số đội: ' + totalRecords;
+  document.getElementById('totalTeamsText').textContent = 'Tour 4 - Tổng số đội: ' + totalRecords;
 }
 
 // ==========================================
@@ -636,9 +636,9 @@ async function exportToExcel() {
   const old = btn.innerHTML;
   btn.innerHTML = '⏳ Đang tạo...'; btn.disabled = true;
   try {
-    // Lấy TẤT CẢ dữ liệu Tour 3 (không phân trang)
+    // Lấy TẤT CẢ dữ liệu Tour 4 (không phân trang)
     const { data } = await sbGet({ limit: 1000, 'row_status': 'eq.active' }, true);
-    if (!data.length) { alert('Không có dữ liệu Tour 3 để xuất!'); return; }
+    if (!data.length) { alert('Không có dữ liệu Tour 4 để xuất!'); return; }
 
     try {
       await ensureSheetJS();
@@ -646,7 +646,7 @@ async function exportToExcel() {
 
       const aoa = [];
       aoa.push(['DANH SÁCH ĐĂNG KÝ - PICKLEBALL 100+ CHAMPIONSHIP 2026']);
-      aoa.push(['Tour 3 - Đôi Nam Nữ 90+']);
+      aoa.push(['Tour 4 - Đôi Hỗn hợp 100+']);
       aoa.push(['Ngày xuất: ' + new Date().toLocaleDateString('vi-VN') + '   |   Tổng số đội: ' + data.length]);
       aoa.push([]);
       aoa.push(['STT', 'Tên VĐV 1', 'Giới tính', 'Năm sinh', 'Tuổi', 'SĐT', 'Tên VĐV 2', 'Giới tính', 'Năm sinh', 'Tuổi', 'SĐT', 'Tổng tuổi']);
@@ -681,15 +681,15 @@ async function exportToExcel() {
       ];
 
       const wb = XLSX.utils.book_new();
-      XLSX.utils.book_append_sheet(wb, ws, 'Tour 3');
+      XLSX.utils.book_append_sheet(wb, ws, 'Tour 4');
 
       const fname = 'Danh_Sach_Tour4_' + new Date().toISOString().slice(0, 10).replace(/-/g, '') + '.xlsx';
       XLSX.writeFile(wb, fname);
-      showToast('✅ Đã xuất Excel Tour 3 thành công!');
+      showToast('✅ Đã xuất Excel Tour 4 thành công!');
     } catch (sheetErr) {
       console.warn('SheetJS lỗi, dùng CSV fallback:', sheetErr);
       exportCSV(data);
-      showToast('✅ Đã xuất CSV Tour 3 (mở bằng Excel)!');
+      showToast('✅ Đã xuất CSV Tour 4 (mở bằng Excel)!');
     }
   } catch (err) {
     console.error(err);
@@ -720,7 +720,7 @@ async function exportToImage() {
   btn.innerHTML = '⏳ Đang tạo ảnh...'; btn.disabled = true;
   try {
     const { data } = await sbGet({ limit: 1000, 'row_status': 'eq.active' }, true);
-    if (!data.length) { alert('Không có dữ liệu Tour 3 để xuất!'); return; }
+    if (!data.length) { alert('Không có dữ liệu Tour 4 để xuất!'); return; }
     try { await document.fonts.ready; } catch (e) {}
 
     const W = 900, PAD = 36, BLOCK = 110, GAP = 14;
@@ -735,10 +735,10 @@ async function exportToImage() {
     ctx.font = '800 32px Montserrat, sans-serif'; ctx.fillText('DANH SÁCH ĐĂNG KÝ', W / 2, 45);
     ctx.font = '700 19px Montserrat, sans-serif'; ctx.fillStyle = '#cfe6ff';
     ctx.fillText('PICKLEBALL 100+ CHAMPIONSHIP 2026', W / 2, 75);
-    // Badge Tour 3
+    // Badge Tour 4
     ctx.fillStyle = '#ffc107'; ctx.fillStyle = '#333';
     ctx.font = '800 14px Montserrat, sans-serif';
-    const tourText = '🎟️ TOUR 3 - ĐÔI NAM NỮ 90+';
+    const tourText = '🎟️ TOUR 4 - ĐÔI HỖN HỢP 100+';
     const tw = ctx.measureText(tourText).width + 24;
     rr(ctx, W/2 - tw/2, 90, tw, 22, 11);
     ctx.fillStyle = '#ffc107'; ctx.fill();
@@ -746,7 +746,7 @@ async function exportToImage() {
     ctx.fillText(tourText, W/2, 106);
 
     ctx.textAlign = 'left'; ctx.fillStyle = '#666'; ctx.font = '600 15px Montserrat, sans-serif';
-    ctx.fillText(`Tour 3 - Tổng số đội: ${data.length}   |   Ngày xuất: ${new Date().toLocaleDateString('vi-VN')}`, PAD, 150);
+    ctx.fillText(`Tour 4 - Tổng số đội: ${data.length}   |   Ngày xuất: ${new Date().toLocaleDateString('vi-VN')}`, PAD, 150);
 
     let y = 168;
     data.forEach((item, i) => {
@@ -779,12 +779,12 @@ async function exportToImage() {
     ctx.textAlign = 'center'; ctx.fillStyle = '#666'; ctx.font = '600 14px Montserrat, sans-serif';
     ctx.fillText('Xác nhận bởi Ban Tổ Chức', W / 2, y + 40);
     ctx.fillStyle = '#0056b3'; ctx.font = '800 16px Montserrat, sans-serif';
-    ctx.fillText('PICKLEBALL 100+ CHAMPIONSHIP - TOUR 3', W / 2, y + 64);
+    ctx.fillText('PICKLEBALL 100+ CHAMPIONSHIP - TOUR 4', W / 2, y + 64);
 
     const link = document.createElement('a');
     link.download = 'Danh_Sach_Tour4_' + new Date().toISOString().slice(0, 10).replace(/-/g, '') + '.png';
     link.href = cv.toDataURL('image/png'); link.click();
-    showToast('✅ Đã xuất ảnh Tour 3 thành công!');
+    showToast('✅ Đã xuất ảnh Tour 4 thành công!');
   } catch (err) {
     console.error(err); showToast('❌ Lỗi: ' + err.message, true);
   } finally { btn.innerHTML = old; btn.disabled = false; }
