@@ -17,7 +17,6 @@
     .header { background:linear-gradient(135deg,var(--primary-blue),#007bff); color:#fff; padding:20px 16px; text-align:center; }
     .header h1 { font-size:18px; font-weight:800; text-transform:uppercase; letter-spacing:.5px; margin-bottom:4px; }
     .header p { font-size:13px; font-weight:600; background:rgba(255,255,255,.2); display:inline-block; padding:4px 12px; border-radius:20px; }
-    .tour-badge { display:inline-block; background:#ffc107; color:#333; font-size:11px; font-weight:800; padding:3px 10px; border-radius:12px; margin-top:6px; letter-spacing:.5px; }
     .stats-bar { padding:12px 16px; background:var(--light-blue); color:var(--primary-blue); font-size:13px; font-weight:700; display:flex; justify-content:space-between; border-bottom:1px solid #d1e3f5; }
     .action-bar { padding:12px 16px; border-bottom:1px solid #e9ecef; display:flex; gap:10px; flex-wrap:wrap; align-items:center; }
     .btn-export { flex:1; min-width:calc(50% - 10px); padding:10px; background:var(--accent-green); color:#fff; border:none; border-radius:8px; font-size:12px; font-weight:700; cursor:pointer; font-family:'Montserrat',sans-serif; }
@@ -91,7 +90,6 @@
   <div class="header">
     <h1>Danh sách đăng ký</h1>
     <p>PICKLEBALL 100+ CHAMPIONSHIP <br> Đôi HỖN HỢP 100+</p>
-    <div class="tour-badge" id="tourBadge">🎟️ TOUR 4</div>
   </div>
   <div class="stats-bar">
     <span id="totalTeamsText">Đang kết nối...</span><span>🏆 2026</span>
@@ -135,9 +133,8 @@ const TABLE = 'registrations';
 const CURRENT_YEAR = 2026;
 const MIN_AGE = 89;
 
-// Tên cột chứa mã tour (sẽ được tự động phát hiện nếu sai)
 let TOUR_COLUMN = 'tour_code';
-let currentTourValue = null; // Mã tour đang chọn (dynamic)
+let currentTourValue = null;
 let tourColumnConfirmed = true;
 
 let currentPage = 0, pageSize = 15, isLoading = false, hasMore = true;
@@ -190,12 +187,11 @@ async function sbDelete(id) {
 }
 
 // ==========================================
-// TẢI DANH SÁCH TOUR TỪ DATABASE
+// TẢI DANH SÁCH TOUR
 // ==========================================
 async function loadTourList() {
   const selectEl = document.getElementById('tourSelect');
   try {
-    // Query lấy tất cả tour_code distinct từ các bản ghi active
     const { data } = await sbRequest('GET', {
       select: TOUR_COLUMN,
       'row_status': 'eq.active',
@@ -207,34 +203,27 @@ async function loadTourList() {
       return;
     }
 
-    // Extract unique tour codes
     const uniqueTours = [...new Set(data.map(r => r[TOUR_COLUMN]).filter(v => v))];
-
-    // Sort: tour4 > tour3 > tour2 > tour1 (số lớn trước)
     uniqueTours.sort((a, b) => {
       const numA = parseInt(a.replace(/\D/g, ''), 10) || 0;
       const numB = parseInt(b.replace(/\D/g, ''), 10) || 0;
       return numB - numA;
     });
 
-    // Populate dropdown
     selectEl.innerHTML = '';
-    uniqueTours.forEach((tour, idx) => {
+    uniqueTours.forEach((tour) => {
       const opt = document.createElement('option');
       opt.value = tour;
       opt.textContent = tour.toUpperCase();
       selectEl.appendChild(opt);
     });
 
-    // Mặc định chọn tour lớn nhất (index 0 sau khi sort)
     if (uniqueTours.length > 0) {
       currentTourValue = uniqueTours[0];
       selectEl.value = currentTourValue;
-      updateTourBadge(currentTourValue);
     }
   } catch (err) {
     console.error('Lỗi tải danh sách tour:', err);
-    // Fallback: thử các tên cột khác
     const fallbackColumns = ['tournament_code', 'event_code', 'tour_id', 'tour'];
     for (const col of fallbackColumns) {
       try {
@@ -247,7 +236,6 @@ async function loadTourList() {
           TOUR_COLUMN = col;
           tourColumnConfirmed = true;
           showToast('⚠️ Tự động dùng cột: ' + col);
-          // Đệ quy load lại với cột đúng
           await loadTourList();
           return;
         }
@@ -259,23 +247,12 @@ async function loadTourList() {
   }
 }
 
-function updateTourBadge(tourValue) {
-  const badge = document.getElementById('tourBadge');
-  if (tourValue) {
-    const num = tourValue.replace(/\D/g, '');
-    badge.textContent = '🎟️ ' + tourValue.toUpperCase();
-  } else {
-    badge.textContent = '🎟️ TOUR';
-  }
-}
-
 function onTourChange() {
   const selectEl = document.getElementById('tourSelect');
   const newTour = selectEl.value;
   if (newTour && newTour !== currentTourValue) {
     currentTourValue = newTour;
-    updateTourBadge(newTour);
-    fetchData(true); // Load data ngay khi đổi tour
+    fetchData(true);
   }
 }
 
@@ -780,17 +757,20 @@ async function exportToExcel() {
 }
 
 // ==========================================
-// XUẤT ẢNH
+// XUẤT ẢNH DẠNG BẢNG
 // ==========================================
 function rr(ctx, x, y, w, h, r) {
   ctx.beginPath();
   ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r);
   ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath();
 }
-function fit(ctx, text, maxW) {
+
+// Cắt text vừa chiều rộng cột
+function fitText(ctx, text, maxW) {
+  if (!text) return '';
   if (ctx.measureText(text).width <= maxW) return text;
   let t = text;
-  while (t.length && ctx.measureText(t + '…').width > maxW) t = t.slice(0, -1);
+  while (t.length > 0 && ctx.measureText(t + '…').width > maxW) t = t.slice(0, -1);
   return t + '…';
 }
 
@@ -803,70 +783,191 @@ async function exportToImage() {
     if (!data.length) { alert('Không có dữ liệu để xuất!'); return; }
     try { await document.fonts.ready; } catch (e) {}
 
-    const W = 900, PAD = 36, BLOCK = 110, GAP = 14;
-    const H = 170 + data.length * (BLOCK + GAP) + 130;
-    const cv = document.createElement('canvas'), scale = 2;
+    // === CẤU HÌNH BẢNG ===
+    const W = 1000; // chiều rộng canvas
+    const PAD_X = 40; // lề trái/phải
+    const TABLE_X = PAD_X;
+    const TABLE_W = W - 2 * PAD_X;
+
+    // 4 cột: STT | Tên VĐV | Năm sinh | Tổng tuổi
+    const COLS = [
+      { label: 'STT', width: 70 },
+      { label: 'TÊN VẬN ĐỘNG VIÊN', width: TABLE_W - 70 - 160 - 110 },
+      { label: 'NĂM SINH', width: 160 },
+      { label: 'TỔNG TUỔI', width: 110 }
+    ];
+
+    const ROW_H = 44; // chiều cao mỗi hàng
+    const HEADER_H = 48; // chiều cao header
+    const HEADER_Y = 200; // vị trí y bắt đầu header bảng
+    const FOOTER_H = 100;
+
+    // Tính chiều cao canvas động
+    const H = HEADER_Y + HEADER_H + data.length * ROW_H + FOOTER_H;
+    const cv = document.createElement('canvas');
+    const scale = 2;
     cv.width = W * scale; cv.height = H * scale;
-    const ctx = cv.getContext('2d'); ctx.scale(scale, scale);
+    const ctx = cv.getContext('2d');
+    ctx.scale(scale, scale);
 
-    ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, W, H);
-    ctx.fillStyle = '#0056b3'; ctx.fillRect(0, 0, W, 118);
-    ctx.textAlign = 'center'; ctx.fillStyle = '#fff';
-    ctx.font = '800 32px Montserrat, sans-serif'; ctx.fillText('DANH SÁCH ĐĂNG KÝ', W / 2, 45);
-    ctx.font = '700 19px Montserrat, sans-serif'; ctx.fillStyle = '#cfe6ff';
-    ctx.fillText('PICKLEBALL 100+ CHAMPIONSHIP 2026', W / 2, 75);
+    // === NỀN TRẮNG ===
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, W, H);
 
-    const tourText = '🎟️ ' + (currentTourValue || 'TOUR').toUpperCase() + ' - ĐÔI HỖN HỢP 100+';
+    // === HEADER XANH ===
+    const headerGrad = ctx.createLinearGradient(0, 0, 0, 170);
+    headerGrad.addColorStop(0, '#0056b3');
+    headerGrad.addColorStop(1, '#007bff');
+    ctx.fillStyle = headerGrad;
+    ctx.fillRect(0, 0, W, 170);
+
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#ffffff';
+    ctx.font = '800 34px Montserrat, sans-serif';
+    ctx.fillText('DANH SÁCH ĐĂNG KÝ', W / 2, 55);
+
+    ctx.font = '700 20px Montserrat, sans-serif';
+    ctx.fillStyle = '#cfe6ff';
+    ctx.fillText('PICKLEBALL 100+ CHAMPIONSHIP 2026', W / 2, 90);
+
+    ctx.font = '700 16px Montserrat, sans-serif';
+    ctx.fillStyle = '#e3f2fd';
+    ctx.fillText('Đôi Hỗn Hợp 100+', W / 2, 120);
+
+    ctx.font = '600 14px Montserrat, sans-serif';
+    ctx.fillStyle = '#ffffff';
+    const tourLabel = currentTourValue ? currentTourValue.toUpperCase() : 'TẤT CẢ';
+    ctx.fillText(`${tourLabel}  •  Tổng: ${data.length} đội  •  Ngày: ${new Date().toLocaleDateString('vi-VN')}`, W / 2, 150);
+
+    // === VẼ BẢNG ===
+    let y = HEADER_Y;
+
+    // -- Header bảng --
+    ctx.fillStyle = '#0056b3';
+    rr(ctx, TABLE_X, y, TABLE_W, HEADER_H, 8);
+    ctx.fill();
+
+    ctx.fillStyle = '#ffffff';
     ctx.font = '800 14px Montserrat, sans-serif';
-    const tw = ctx.measureText(tourText).width + 24;
-    rr(ctx, W/2 - tw/2, 90, tw, 22, 11);
-    ctx.fillStyle = '#ffc107'; ctx.fill();
-    ctx.fillStyle = '#333'; ctx.textAlign = 'center';
-    ctx.fillText(tourText, W/2, 106);
+    ctx.textAlign = 'center';
+    let xCursor = TABLE_X;
+    COLS.forEach((col) => {
+      ctx.fillText(col.label, xCursor + col.width / 2, y + HEADER_H / 2 + 5);
+      xCursor += col.width;
+    });
 
-    ctx.textAlign = 'left'; ctx.fillStyle = '#666'; ctx.font = '600 15px Montserrat, sans-serif';
-    ctx.fillText(`Tổng số đội: ${data.length}   |   Ngày xuất: ${new Date().toLocaleDateString('vi-VN')}`, PAD, 150);
+    y += HEADER_H;
 
-    let y = 168;
+    // -- Dữ liệu (zebra striping) --
+    ctx.font = '600 13px Montserrat, sans-serif';
     data.forEach((item, i) => {
       const age1 = CURRENT_YEAR - (parseInt(item.yob1) || CURRENT_YEAR);
       const age2 = CURRENT_YEAR - (parseInt(item.yob2) || CURRENT_YEAR);
       const totalAge = parseInt(item.total_age) || (age1 + age2);
-      ctx.fillStyle = '#fff'; ctx.strokeStyle = '#e0e0e0'; ctx.lineWidth = 1;
-      rr(ctx, PAD, y, W - 2 * PAD, BLOCK, 12); ctx.fill(); ctx.stroke();
-      ctx.fillStyle = totalAge < MIN_AGE ? '#dc3545' : '#28a745';
-      rr(ctx, PAD, y, 8, BLOCK, 4); ctx.fill();
 
-      ctx.fillStyle = '#888'; ctx.font = '700 14px Montserrat, sans-serif';
-      ctx.fillText('ĐỘI #' + (i + 1), PAD + 22, y + 28);
-      const badge = 'Tổng tuổi: ' + totalAge;
-      ctx.font = '800 14px Montserrat, sans-serif';
-      const bw = ctx.measureText(badge).width + 22;
-      ctx.fillStyle = totalAge < MIN_AGE ? '#dc3545' : '#0056b3';
-      rr(ctx, W - PAD - 22 - bw, y + 12, bw, 24, 12); ctx.fill();
-      ctx.fillStyle = '#fff'; ctx.textAlign = 'center'; ctx.fillText(badge, W - PAD - 22 - bw / 2, y + 29); ctx.textAlign = 'left';
+      // Nền hàng xen kẽ
+      ctx.fillStyle = (i % 2 === 0) ? '#ffffff' : '#f0f7ff';
+      ctx.fillRect(TABLE_X, y, TABLE_W, ROW_H);
 
-      ctx.fillStyle = '#333'; ctx.font = '700 15px Montserrat, sans-serif';
-      ctx.fillText('🎾 ' + fit(ctx, String(item.name1) + '  (' + item.gender1 + ', SN: ' + item.yob1 + ', ' + age1 + ' tuổi)', W - 2 * PAD - 44), PAD + 22, y + 62);
-      ctx.fillText('🎾 ' + fit(ctx, String(item.name2) + '  (' + item.gender2 + ', SN: ' + item.yob2 + ', ' + age2 + ' tuổi)', W - 2 * PAD - 44), PAD + 22, y + 88);
+      // Viền dưới hàng
+      ctx.strokeStyle = '#e0e7ef';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(TABLE_X, y + ROW_H);
+      ctx.lineTo(TABLE_X + TABLE_W, y + ROW_H);
+      ctx.stroke();
 
-      y += BLOCK + GAP;
+      // Border trái xanh cho hàng
+      ctx.fillStyle = '#0056b3';
+      ctx.fillRect(TABLE_X, y, 4, ROW_H);
+
+      // Cột STT
+      ctx.fillStyle = '#555555';
+      ctx.font = '700 13px Montserrat, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(String(i + 1), TABLE_X + COLS[0].width / 2, y + ROW_H / 2 + 4);
+
+      // Cột Tên VĐV (gộp 2 tên)
+      const nameText = `${item.name1 || ''}  &  ${item.name2 || ''}`;
+      ctx.fillStyle = '#222222';
+      ctx.font = '700 12.5px Montserrat, sans-serif';
+      ctx.textAlign = 'left';
+      const nameX = TABLE_X + COLS[0].width + 8;
+      const nameW = COLS[1].width - 16;
+      const nameFitted = fitText(ctx, nameText.toUpperCase(), nameW);
+      ctx.fillText(nameFitted, nameX, y + ROW_H / 2 + 4);
+
+      // Cột Năm sinh (gộp 2 năm)
+      const yobText = `${item.yob1 || ''} & ${item.yob2 || ''}`;
+      ctx.fillStyle = '#555555';
+      ctx.font = '600 12px Montserrat, sans-serif';
+      ctx.textAlign = 'center';
+      const yobX = TABLE_X + COLS[0].width + COLS[1].width;
+      ctx.fillText(yobText, yobX + COLS[2].width / 2, y + ROW_H / 2 + 4);
+
+      // Cột Tổng tuổi (badge màu)
+      const ageX = TABLE_X + COLS[0].width + COLS[1].width + COLS[2].width;
+      const badgeW = 70, badgeH = 26;
+      const badgeX = ageX + (COLS[3].width - badgeW) / 2;
+      const badgeY = y + (ROW_H - badgeH) / 2;
+
+      if (totalAge < MIN_AGE) {
+        ctx.fillStyle = '#dc3545';
+      } else if (totalAge >= 100) {
+        ctx.fillStyle = '#28a745'; // xanh đậm cho 100+
+      } else {
+        ctx.fillStyle = '#0056b3'; // xanh thường
+      }
+      rr(ctx, badgeX, badgeY, badgeW, badgeH, 13);
+      ctx.fill();
+
+      ctx.fillStyle = '#ffffff';
+      ctx.font = '800 13px Montserrat, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(String(totalAge), badgeX + badgeW / 2, badgeY + badgeH / 2 + 4);
+
+      y += ROW_H;
     });
 
-    ctx.strokeStyle = '#ccc'; ctx.setLineDash([6, 6]);
-    ctx.beginPath(); ctx.moveTo(PAD, y + 10); ctx.lineTo(W - PAD, y + 10); ctx.stroke(); ctx.setLineDash([]);
-    ctx.textAlign = 'center'; ctx.fillStyle = '#666'; ctx.font = '600 14px Montserrat, sans-serif';
-    ctx.fillText('Xác nhận bởi Ban Tổ Chức', W / 2, y + 40);
-    ctx.fillStyle = '#0056b3'; ctx.font = '800 16px Montserrat, sans-serif';
-    ctx.fillText('PICKLEBALL 100+ CHAMPIONSHIP - ' + (currentTourValue || 'TOUR').toUpperCase(), W / 2, y + 64);
+    // Viền ngoài bảng
+    ctx.strokeStyle = '#0056b3';
+    ctx.lineWidth = 2;
+    rr(ctx, TABLE_X, HEADER_Y, TABLE_W, HEADER_H + data.length * ROW_H, 8);
+    ctx.stroke();
 
+    // === FOOTER ===
+    const footerY = y + 20;
+    ctx.strokeStyle = '#d1d9e6';
+    ctx.lineWidth = 1;
+    ctx.setLineDash([6, 6]);
+    ctx.beginPath();
+    ctx.moveTo(PAD_X, footerY);
+    ctx.lineTo(W - PAD_X, footerY);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#666666';
+    ctx.font = '600 13px Montserrat, sans-serif';
+    ctx.fillText('Xác nhận bởi Ban Tổ Chức', W / 2, footerY + 25);
+
+    ctx.fillStyle = '#0056b3';
+    ctx.font = '800 15px Montserrat, sans-serif';
+    ctx.fillText('PICKLEBALL 100+ CHAMPIONSHIP', W / 2, footerY + 50);
+
+    // === TẢI ẢNH ===
     const link = document.createElement('a');
-    link.download = 'Danh_Sach_' + (currentTourValue || 'All') + '_' + new Date().toISOString().slice(0, 10).replace(/-/g, '') + '.png';
-    link.href = cv.toDataURL('image/png'); link.click();
-    showToast('✅ Đã xuất ảnh thành công!');
+    link.download = 'Bang_Danh_Sach_' + (currentTourValue || 'All') + '_' + new Date().toISOString().slice(0, 10).replace(/-/g, '') + '.png';
+    link.href = cv.toDataURL('image/png');
+    link.click();
+    showToast('✅ Đã xuất ảnh bảng thành công!');
   } catch (err) {
-    console.error(err); showToast('❌ Lỗi: ' + err.message, true);
-  } finally { btn.innerHTML = old; btn.disabled = false; }
+    console.error(err);
+    showToast('❌ Lỗi: ' + err.message, true);
+  } finally {
+    btn.innerHTML = old;
+    btn.disabled = false;
+  }
 }
 
 function escapeHtml(t) { if (t == null) return ''; const d = document.createElement('div'); d.appendChild(document.createTextNode(String(t))); return d.innerHTML; }
