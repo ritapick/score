@@ -668,17 +668,12 @@ async function ensureSheetJS() {
 
 function exportCSV(data) {
   const BOM = '\uFEFF';
-  const headers = ['STT', 'Tên VĐV 1', 'Giới tính', 'Năm sinh', 'Tuổi', 'SĐT', 'Tên VĐV 2', 'Giới tính', 'Năm sinh', 'Tuổi', 'SĐT', 'Tổng tuổi'];
+  const headers = ['STT', 'Tên VĐV 1', 'Năm sinh VĐV 1', 'Tên VĐV 2', 'Năm sinh VĐV 2', 'Tổng tuổi'];
   const rows = data.map((item, i) => {
     const age1 = CURRENT_YEAR - (parseInt(item.yob1) || CURRENT_YEAR);
     const age2 = CURRENT_YEAR - (parseInt(item.yob2) || CURRENT_YEAR);
     const totalAge = parseInt(item.total_age) || (age1 + age2);
-    return [
-      i + 1,
-      item.name1 || '', item.gender1 || '', item.yob1 || '', age1, item.phone1 || '',
-      item.name2 || '', item.gender2 || '', item.yob2 || '', age2, item.phone2 || '',
-      totalAge
-    ];
+    return [i + 1, item.name1 || '', item.yob1 || '', item.name2 || '', item.yob2 || '', totalAge];
   });
   const csv = [headers, ...rows].map(r => r.map(c => `"${String(c).replace(/"/g, '""')}"`).join(',')).join('\n');
   const blob = new Blob([BOM + csv], { type: 'text/csv;charset=utf-8;' });
@@ -706,35 +701,29 @@ async function exportToExcel() {
       aoa.push([(currentTourValue || 'Tất cả').toUpperCase() + ' - Đôi Hỗn hợp 100+']);
       aoa.push(['Ngày xuất: ' + new Date().toLocaleDateString('vi-VN') + '   |   Tổng số đội: ' + data.length]);
       aoa.push([]);
-      aoa.push(['STT', 'Tên VĐV 1', 'Giới tính', 'Năm sinh', 'Tuổi', 'SĐT', 'Tên VĐV 2', 'Giới tính', 'Năm sinh', 'Tuổi', 'SĐT', 'Tổng tuổi']);
+      aoa.push(['STT', 'Tên VĐV 1', 'Năm sinh VĐV 1', 'Tên VĐV 2', 'Năm sinh VĐV 2', 'Tổng tuổi']);
 
       data.forEach((item, i) => {
         const age1 = CURRENT_YEAR - (parseInt(item.yob1) || CURRENT_YEAR);
         const age2 = CURRENT_YEAR - (parseInt(item.yob2) || CURRENT_YEAR);
         const totalAge = parseInt(item.total_age) || (age1 + age2);
-        aoa.push([
-          i + 1,
-          item.name1 || '', item.gender1 || '', item.yob1 || '', age1, item.phone1 || '',
-          item.name2 || '', item.gender2 || '', item.yob2 || '', age2, item.phone2 || '',
-          totalAge
-        ]);
+        aoa.push([i + 1, item.name1 || '', item.yob1 || '', item.name2 || '', item.yob2 || '', totalAge]);
       });
 
       aoa.push([]);
-      aoa.push(['', '', '', '', '', '', '', '', '', '', 'TỔNG:', data.length + ' đội']);
+      aoa.push(['', '', '', '', '', 'TỔNG:', data.length + ' đội']);
 
       const ws = XLSX.utils.aoa_to_sheet(aoa);
 
       ws['!merges'] = [
-        { s: { r: 0, c: 0 }, e: { r: 0, c: 11 } },
-        { s: { r: 1, c: 0 }, e: { r: 1, c: 11 } },
-        { s: { r: 2, c: 0 }, e: { r: 2, c: 11 } },
-        { s: { r: aoa.length - 1, c: 10 }, e: { r: aoa.length - 1, c: 11 } }
+        { s: { r: 0, c: 0 }, e: { r: 0, c: 5 } },
+        { s: { r: 1, c: 0 }, e: { r: 1, c: 5 } },
+        { s: { r: 2, c: 0 }, e: { r: 2, c: 5 } },
+        { s: { r: aoa.length - 1, c: 5 }, e: { r: aoa.length - 1, c: 6 } }
       ];
 
       ws['!cols'] = [
-        { wch: 5 }, { wch: 25 }, { wch: 10 }, { wch: 10 }, { wch: 6 }, { wch: 13 },
-        { wch: 25 }, { wch: 10 }, { wch: 10 }, { wch: 6 }, { wch: 13 }, { wch: 10 }
+        { wch: 6 }, { wch: 28 }, { wch: 14 }, { wch: 28 }, { wch: 14 }, { wch: 12 }
       ];
 
       const wb = XLSX.utils.book_new();
@@ -757,7 +746,7 @@ async function exportToExcel() {
 }
 
 // ==========================================
-// XUẤT ẢNH DẠNG BẢNG
+// XUẤT ẢNH DẠNG BẢNG (6 CỘT - VĐV1 XANH DƯƠNG, VĐV2 XANH LÁ ĐẬM)
 // ==========================================
 function rr(ctx, x, y, w, h, r) {
   ctx.beginPath();
@@ -765,7 +754,6 @@ function rr(ctx, x, y, w, h, r) {
   ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath();
 }
 
-// Cắt text vừa chiều rộng cột
 function fitText(ctx, text, maxW) {
   if (!text) return '';
   if (ctx.measureText(text).width <= maxW) return text;
@@ -783,26 +771,27 @@ async function exportToImage() {
     if (!data.length) { alert('Không có dữ liệu để xuất!'); return; }
     try { await document.fonts.ready; } catch (e) {}
 
-    // === CẤU HÌNH BẢNG ===
-    const W = 1000; // chiều rộng canvas
-    const PAD_X = 40; // lề trái/phải
+    // === CẤU HÌNH BẢNG 6 CỘT ===
+    const W = 1200;
+    const PAD_X = 40;
     const TABLE_X = PAD_X;
-    const TABLE_W = W - 2 * PAD_X;
+    const TABLE_W = W - 2 * PAD_X; // 1120
 
-    // 4 cột: STT | Tên VĐV | Năm sinh | Tổng tuổi
+    // 6 cột: STT | Tên VĐV1 | NS1 | Tên VĐV2 | NS2 | Tổng tuổi
     const COLS = [
       { label: 'STT', width: 70 },
-      { label: 'TÊN VẬN ĐỘNG VIÊN', width: TABLE_W - 70 - 160 - 110 },
-      { label: 'NĂM SINH', width: 160 },
-      { label: 'TỔNG TUỔI', width: 110 }
+      { label: 'TÊN VĐV 1', width: 330 },
+      { label: 'NĂM SINH', width: 110 },
+      { label: 'TÊN VĐV 2', width: 330 },
+      { label: 'NĂM SINH', width: 110 },
+      { label: 'TỔNG TUỔI', width: 170 }
     ];
 
-    const ROW_H = 44; // chiều cao mỗi hàng
-    const HEADER_H = 48; // chiều cao header
-    const HEADER_Y = 200; // vị trí y bắt đầu header bảng
-    const FOOTER_H = 100;
+    const ROW_H = 48;
+    const HEADER_H = 50;
+    const HEADER_Y = 200;
+    const FOOTER_H = 110;
 
-    // Tính chiều cao canvas động
     const H = HEADER_Y + HEADER_H + data.length * ROW_H + FOOTER_H;
     const cv = document.createElement('canvas');
     const scale = 2;
@@ -848,7 +837,7 @@ async function exportToImage() {
     ctx.fill();
 
     ctx.fillStyle = '#ffffff';
-    ctx.font = '800 14px Montserrat, sans-serif';
+    ctx.font = '800 13px Montserrat, sans-serif';
     ctx.textAlign = 'center';
     let xCursor = TABLE_X;
     COLS.forEach((col) => {
@@ -858,15 +847,15 @@ async function exportToImage() {
 
     y += HEADER_H;
 
-    // -- Dữ liệu (zebra striping) --
-    ctx.font = '600 13px Montserrat, sans-serif';
+    // -- Dữ liệu --
+    ctx.font = '600 12.5px Montserrat, sans-serif';
     data.forEach((item, i) => {
       const age1 = CURRENT_YEAR - (parseInt(item.yob1) || CURRENT_YEAR);
       const age2 = CURRENT_YEAR - (parseInt(item.yob2) || CURRENT_YEAR);
       const totalAge = parseInt(item.total_age) || (age1 + age2);
 
       // Nền hàng xen kẽ
-      ctx.fillStyle = (i % 2 === 0) ? '#ffffff' : '#f0f7ff';
+      ctx.fillStyle = (i % 2 === 0) ? '#ffffff' : '#f5faff';
       ctx.fillRect(TABLE_X, y, TABLE_W, ROW_H);
 
       // Viền dưới hàng
@@ -881,50 +870,64 @@ async function exportToImage() {
       ctx.fillStyle = '#0056b3';
       ctx.fillRect(TABLE_X, y, 4, ROW_H);
 
-      // Cột STT
+      // === CỘT 1: STT ===
       ctx.fillStyle = '#555555';
-      ctx.font = '700 13px Montserrat, sans-serif';
+      ctx.font = '700 14px Montserrat, sans-serif';
       ctx.textAlign = 'center';
-      ctx.fillText(String(i + 1), TABLE_X + COLS[0].width / 2, y + ROW_H / 2 + 4);
+      ctx.fillText(String(i + 1), TABLE_X + COLS[0].width / 2, y + ROW_H / 2 + 5);
 
-      // Cột Tên VĐV (gộp 2 tên)
-      const nameText = `${item.name1 || ''}  &  ${item.name2 || ''}`;
-      ctx.fillStyle = '#222222';
+      // === CỘT 2: Tên VĐV 1 (MÀU XANH DƯƠNG) ===
+      const name1X = TABLE_X + COLS[0].width + 8;
+      const name1W = COLS[1].width - 16;
+      ctx.fillStyle = '#0056b3'; // xanh dương
       ctx.font = '700 12.5px Montserrat, sans-serif';
       ctx.textAlign = 'left';
-      const nameX = TABLE_X + COLS[0].width + 8;
-      const nameW = COLS[1].width - 16;
-      const nameFitted = fitText(ctx, nameText.toUpperCase(), nameW);
-      ctx.fillText(nameFitted, nameX, y + ROW_H / 2 + 4);
+      const name1Fitted = fitText(ctx, (item.name1 || '').toUpperCase(), name1W);
+      ctx.fillText(name1Fitted, name1X, y + ROW_H / 2 + 4);
 
-      // Cột Năm sinh (gộp 2 năm)
-      const yobText = `${item.yob1 || ''} & ${item.yob2 || ''}`;
+      // === CỘT 3: Năm sinh VĐV 1 ===
+      const yob1X = TABLE_X + COLS[0].width + COLS[1].width;
       ctx.fillStyle = '#555555';
       ctx.font = '600 12px Montserrat, sans-serif';
       ctx.textAlign = 'center';
-      const yobX = TABLE_X + COLS[0].width + COLS[1].width;
-      ctx.fillText(yobText, yobX + COLS[2].width / 2, y + ROW_H / 2 + 4);
+      ctx.fillText(String(item.yob1 || ''), yob1X + COLS[2].width / 2, y + ROW_H / 2 + 4);
 
-      // Cột Tổng tuổi (badge màu)
-      const ageX = TABLE_X + COLS[0].width + COLS[1].width + COLS[2].width;
-      const badgeW = 70, badgeH = 26;
-      const badgeX = ageX + (COLS[3].width - badgeW) / 2;
+      // === CỘT 4: Tên VĐV 2 (MÀU XANH LÁ ĐẬM) ===
+      const name2X = TABLE_X + COLS[0].width + COLS[1].width + COLS[2].width + 8;
+      const name2W = COLS[3].width - 16;
+      ctx.fillStyle = '#155724'; // xanh lá đậm
+      ctx.font = '700 12.5px Montserrat, sans-serif';
+      ctx.textAlign = 'left';
+      const name2Fitted = fitText(ctx, (item.name2 || '').toUpperCase(), name2W);
+      ctx.fillText(name2Fitted, name2X, y + ROW_H / 2 + 4);
+
+      // === CỘT 5: Năm sinh VĐV 2 ===
+      const yob2X = TABLE_X + COLS[0].width + COLS[1].width + COLS[2].width + COLS[3].width;
+      ctx.fillStyle = '#555555';
+      ctx.font = '600 12px Montserrat, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(String(item.yob2 || ''), yob2X + COLS[4].width / 2, y + ROW_H / 2 + 4);
+
+      // === CỘT 6: Tổng tuổi (badge màu) ===
+      const ageX = TABLE_X + COLS[0].width + COLS[1].width + COLS[2].width + COLS[3].width + COLS[4].width;
+      const badgeW = 80, badgeH = 30;
+      const badgeX = ageX + (COLS[5].width - badgeW) / 2;
       const badgeY = y + (ROW_H - badgeH) / 2;
 
       if (totalAge < MIN_AGE) {
         ctx.fillStyle = '#dc3545';
       } else if (totalAge >= 100) {
-        ctx.fillStyle = '#28a745'; // xanh đậm cho 100+
+        ctx.fillStyle = '#155724'; // xanh lá đậm cho 100+
       } else {
-        ctx.fillStyle = '#0056b3'; // xanh thường
+        ctx.fillStyle = '#0056b3'; // xanh dương thường
       }
-      rr(ctx, badgeX, badgeY, badgeW, badgeH, 13);
+      rr(ctx, badgeX, badgeY, badgeW, badgeH, 15);
       ctx.fill();
 
       ctx.fillStyle = '#ffffff';
-      ctx.font = '800 13px Montserrat, sans-serif';
+      ctx.font = '800 15px Montserrat, sans-serif';
       ctx.textAlign = 'center';
-      ctx.fillText(String(totalAge), badgeX + badgeW / 2, badgeY + badgeH / 2 + 4);
+      ctx.fillText(String(totalAge), badgeX + badgeW / 2, badgeY + badgeH / 2 + 5);
 
       y += ROW_H;
     });
