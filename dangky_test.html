@@ -211,7 +211,7 @@
       </div>
 
       <div class="summary-box">
-        <div class="age-label">TỔNG TUỔI HAI VẬN ĐỘNG VIÊN<br>(Tính đến năm 2026)</div>
+        <div class="age-label">TỔNG TUỔI HAI VẬN ĐỘNG VIÊN<br>(Tính đến năm 2027)</div>
         <div class="age-display" id="totalAgeDisplay">0</div>
       </div>
 
@@ -298,7 +298,8 @@
   const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im12ZWZrY2FxdmpmbHJnbWF5YmV2Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODY2MDAzOTksImV4cCI6MjEwMjE3NjM5OX0.vCY4_JlSBqi6QRh7DYWAe42Ot-pChKaVSHn7DY2C34Q';
   const API_BASE = SUPABASE_URL + '/rest/v1/registrations';
   
-  const CURRENT_YEAR = 2026;
+  const CURRENT_YEAR = 2027;          // ✨ NÂNG CẤP: tính tuổi từ 2027
+  const TOUR_CODE = 'tour3';          // ✨ NÂNG CẤP: mã giải, không hiển thị UI
   const MIN_TOTAL_AGE = 89;
   const MIN_YEAR = 1955;
   const MAX_YEAR_NAM = 1986;
@@ -519,7 +520,7 @@
     var el = document.getElementById('visitorStatus');
     if (!el) return;
     var h = new Date().getHours();
-    el.textContent = (h >= 8 && h < 18) 
+    el.textContent = (h >= 8 && h < 20) 
       ? 'Hiện đang có: ' + (Math.floor(Math.random() * 7) + 1) + ' người truy cập'
       : 'Hiện đang có: 1 người truy cập';
   }
@@ -544,7 +545,8 @@
     showLookupError('Đang tìm kiếm...', 'var(--primary-blue)');
 
     try {
-      var url = API_BASE + '?or=(phone1.eq.' + phone + ',phone2.eq.' + phone + ')&limit=1';
+      // ✨ NÂNG CẤP: lọc thêm tour_code để chỉ tra cứu đúng bản ghi của tour này
+      var url = API_BASE + '?tour_code=eq.' + encodeURIComponent(TOUR_CODE) + '&or=(phone1.eq.' + phone + ',phone2.eq.' + phone + ')&limit=1';
       var res = await fetch(url, { method: 'GET', headers: getApiHeaders() });
       if (!res.ok) throw new Error('HTTP ' + res.status);
       var data = await res.json();
@@ -702,7 +704,8 @@
       gender2: document.getElementById('gender2').value,
       yob2: parseInt(document.getElementById('yob2').value, 10),
       phone2: document.getElementById('phone2').value.trim(),
-      total_age: parseInt(document.getElementById('totalAgeDisplay').textContent, 10)
+      total_age: parseInt(document.getElementById('totalAgeDisplay').textContent, 10),
+      tour_code: TOUR_CODE   // ✨ NÂNG CẤP: mã giải mặc định, không hiện UI
     };
 
     try {
