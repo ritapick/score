@@ -66,11 +66,8 @@
       padding-right: 32px; -webkit-appearance: none; appearance: none;
     }
     .form-group input:focus, .form-group select:focus { outline: none; border-color: var(--primary-blue); }
-    
-    /* ✨ NÂNG CẤP: Hiển thị tuổi cạnh tiêu đề năm sinh */
     .age-inline { color: #999; font-weight: 800; font-size: 12px; margin-left: 6px; transition: color .2s ease; }
     .age-inline.has-age { color: #003366; }
-    
     .gender-group { display: flex; gap: 12px; margin-top: 5px; }
     .gender-label {
       flex: 1; display: flex; align-items: center; justify-content: center; gap: 8px;
@@ -124,8 +121,8 @@
 <div class="container">
   <div class="header">
     <h1>Đăng ký giải<br>PICKLEBALL 100+ CHAMPIONSHIP</h1>
-    <p>📅 Thời gian thi đấu: Chủ nhật (20/12/2026)</p>
-    <img src="image90.jpeg" alt="Pickleball 100+ Championship" class="header-image" onerror="this.style.display='none'">
+    <p>📅 Thời gian thi đấu: Chủ nhật (THÁNG 01/2027)</p>
+    <img src="marathon.jpeg" alt="Pickleball 100+ Championship" class="header-image" onerror="this.style.display='none'">
   </div>
 
   <div class="form-body">
@@ -211,12 +208,12 @@
       </div>
 
       <div class="summary-box">
-        <div class="age-label">TỔNG TUỔI HAI VẬN ĐỘNG VIÊN<br>(Tính đến năm 2026)</div>
+        <div class="age-label">TỔNG TUỔI HAI VẬN ĐỘNG VIÊN<br>(Tính đến năm 2027)</div>
         <div class="age-display" id="totalAgeDisplay">0</div>
       </div>
 
       <div class="global-error" id="globalError">
-        ⚠️ Yêu cầu tổng tuổi 2 vận động viên từ 90 tuổi trở lên
+        ⚠️ Yêu cầu tổng tuổi 2 vận động viên từ 99 tuổi trở lên
       </div>
 
       <div class="commitment-box" id="commitmentBox">
@@ -298,12 +295,13 @@
   const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im12ZWZrY2FxdmpmbHJnbWF5YmV2Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODY2MDAzOTksImV4cCI6MjEwMjE3NjM5OX0.vCY4_JlSBqi6QRh7DYWAe42Ot-pChKaVSHn7DY2C34Q';
   const API_BASE = SUPABASE_URL + '/rest/v1/registrations';
   
-  const CURRENT_YEAR = 2026;
-  const MIN_TOTAL_AGE = 89;
+  const CURRENT_YEAR = 2027;
+  const TOUR_CODE = 'tour4';
+  const MIN_TOTAL_AGE = 99;
   const MIN_YEAR = 1955;
-  const MAX_YEAR_NAM = 1986;
-  const MAX_YEAR_NU = 1987;
-  const MAX_YEAR_DEFAULT = 1987;
+  const MAX_YEAR_NAM = 1987;
+  const MAX_YEAR_NU = 1988;
+  const MAX_YEAR_DEFAULT = 1988;
 
   let tempSearchData = null;
   let currentEditId = null;
@@ -328,9 +326,6 @@
     document.getElementById('alertModal').style.display = 'none';
   }
 
-  // ==========================================
-  // ✨ NÂNG CẤP: Hàm cập nhật tuổi hiển thị cạnh tiêu đề năm sinh
-  // ==========================================
   function updateAgeDisplay(playerNum) {
     var sel = document.getElementById('yob' + playerNum);
     var el = document.getElementById('age_' + playerNum);
@@ -346,9 +341,6 @@
     }
   }
 
-  // ==========================================
-  // DROPDOWN NĂM SINH
-  // ==========================================
   function populateYearDropdown(playerNum, gender) {
     var select = document.getElementById('yob' + playerNum);
     if (!select) return;
@@ -377,7 +369,6 @@
       }
     }
     
-    // ✨ Cập nhật tuổi sau khi rebuild dropdown
     updateAgeDisplay(playerNum);
   }
 
@@ -400,27 +391,21 @@
     });
   }
 
+  // ==========================================
+  // ✨ NÂNG CẤP: Bỏ đối xứng giới tính
+  // Mỗi VĐV chọn giới tính độc lập, không ảnh hưởng VĐV còn lại
+  // ==========================================
   function onGenderChange(playerNum, gender) {
     if (isAutoUpdating) return;
     if (!gender) return;
     
+    // Chỉ cập nhật VĐV được chọn
     document.getElementById('gender' + playerNum).value = gender;
     updateGenderLabel(playerNum, gender);
     populateYearDropdown(playerNum, gender);
     
-    isAutoUpdating = true;
-    var otherPlayer = playerNum === 1 ? 2 : 1;
-    var otherGender = gender === 'Nam' ? 'Nữ' : 'Nam';
-    
-    var radios = document.getElementsByName('gender' + otherPlayer);
-    for (var i = 0; i < radios.length; i++) {
-      radios[i].checked = (radios[i].value === otherGender);
-    }
-    
-    document.getElementById('gender' + otherPlayer).value = otherGender;
-    updateGenderLabel(otherPlayer, otherGender);
-    populateYearDropdown(otherPlayer, otherGender);
-    isAutoUpdating = false;
+    // ✨ ĐÃ BỎ: Không tự động set VĐV còn lại giới tính ngược
+    // → 2 VĐV có thể cùng Nam hoặc cùng Nữ
     
     validateForm();
   }
@@ -467,7 +452,6 @@
     }
     document.getElementById('totalAgeDisplay').textContent = totalAge;
     
-    // ✨ Cập nhật tuổi hiển thị cạnh tiêu đề năm sinh
     updateAgeDisplay(1);
     updateAgeDisplay(2);
 
@@ -544,7 +528,7 @@
     showLookupError('Đang tìm kiếm...', 'var(--primary-blue)');
 
     try {
-      var url = API_BASE + '?or=(phone1.eq.' + phone + ',phone2.eq.' + phone + ')&limit=1';
+      var url = API_BASE + '?tour_code=eq.' + encodeURIComponent(TOUR_CODE) + '&or=(phone1.eq.' + phone + ',phone2.eq.' + phone + ')&limit=1';
       var res = await fetch(url, { method: 'GET', headers: getApiHeaders() });
       if (!res.ok) throw new Error('HTTP ' + res.status);
       var data = await res.json();
@@ -599,7 +583,6 @@
     updateGenderLabel(pn, gender);
     populateYearDropdown(pn, gender);
     document.getElementById('yob' + pn).value = yob;
-    // ✨ Cập nhật tuổi sau khi set value
     updateAgeDisplay(pn);
   }
 
@@ -679,7 +662,6 @@
     });
     populateYearDropdown(1, null);
     populateYearDropdown(2, null);
-    // ✨ Reset tuổi hiển thị
     updateAgeDisplay(1);
     updateAgeDisplay(2);
     currentEditId = null;
@@ -702,7 +684,8 @@
       gender2: document.getElementById('gender2').value,
       yob2: parseInt(document.getElementById('yob2').value, 10),
       phone2: document.getElementById('phone2').value.trim(),
-      total_age: parseInt(document.getElementById('totalAgeDisplay').textContent, 10)
+      total_age: parseInt(document.getElementById('totalAgeDisplay').textContent, 10),
+      tour_code: TOUR_CODE
     };
 
     try {
@@ -747,7 +730,6 @@
     console.log('🚀 Booting app...');
     initYearDropdowns();
     setupGenderListeners();
-    // ✨ Khởi tạo tuổi hiển thị ban đầu
     updateAgeDisplay(1);
     updateAgeDisplay(2);
     console.log('✅ App booted. Dropdown options:', document.getElementById('yob1').options.length);
