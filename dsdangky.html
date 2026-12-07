@@ -698,7 +698,7 @@ async function exportToExcel() {
 
       const aoa = [];
       aoa.push(['DANH SÁCH ĐĂNG KÝ - PICKLEBALL 100+ CHAMPIONSHIP 2026']);
-      aoa.push([(currentTourValue || 'Tất cả').toUpperCase() + ' - Đôi Hỗn hợp 100+']);
+      aoa.push([(currentTourValue || 'Tất cả').toUpperCase()]);
       aoa.push(['Ngày xuất: ' + new Date().toLocaleDateString('vi-VN') + '   |   Tổng số đội: ' + data.length]);
       aoa.push([]);
       aoa.push(['STT', 'Tên VĐV 1', 'Năm sinh VĐV 1', 'Tên VĐV 2', 'Năm sinh VĐV 2', 'Tổng tuổi']);
@@ -746,7 +746,11 @@ async function exportToExcel() {
 }
 
 // ==========================================
-// XUẤT ẢNH DẠNG BẢNG (6 CỘT - VĐV1 XANH DƯƠNG, VĐV2 XANH LÁ ĐẬM)
+// XUẤT ẢNH DẠNG BẢNG (NÂNG CẤP)
+// - 1 màu duy nhất cho tổng tuổi: xanh dương đậm
+// - Cặp lớn tuổi nhất in đậm hơn + highlight
+// - Cột năm sinh sát cột tên hơn
+// - Bỏ dòng "Đôi Hỗn Hợp 100+"
 // ==========================================
 function rr(ctx, x, y, w, h, r) {
   ctx.beginPath();
@@ -771,26 +775,36 @@ async function exportToImage() {
     if (!data.length) { alert('Không có dữ liệu để xuất!'); return; }
     try { await document.fonts.ready; } catch (e) {}
 
-    // === CẤU HÌNH BẢNG 6 CỘT ===
-    const W = 1200;
+    // === TÌM CẶP LỚN TUỔI NHẤT ===
+    let maxAge = 0;
+    const ageMap = new Map();
+    data.forEach(item => {
+      const totalAge = parseInt(item.total_age) ||
+        ((CURRENT_YEAR - (parseInt(item.yob1) || CURRENT_YEAR)) +
+         (CURRENT_YEAR - (parseInt(item.yob2) || CURRENT_YEAR)));
+      ageMap.set(item.id, totalAge);
+      if (totalAge > maxAge) maxAge = totalAge;
+    });
+
+    // === CẤU HÌNH BẢNG ===
+    // Gộp Tên + Năm sinh vào cùng nhóm để "sát nhau hơn"
+    // Cấu trúc: STT | VĐV 1 (Tên + NS) | VĐV 2 (Tên + NS) | Tổng tuổi
+    const W = 1100;
     const PAD_X = 40;
     const TABLE_X = PAD_X;
-    const TABLE_W = W - 2 * PAD_X; // 1120
+    const TABLE_W = W - 2 * PAD_X; // 1020
 
-    // 6 cột: STT | Tên VĐV1 | NS1 | Tên VĐV2 | NS2 | Tổng tuổi
     const COLS = [
       { label: 'STT', width: 70 },
-      { label: 'TÊN VĐV 1', width: 330 },
-      { label: 'NĂM SINH', width: 110 },
-      { label: 'TÊN VĐV 2', width: 330 },
-      { label: 'NĂM SINH', width: 110 },
-      { label: 'TỔNG TUỔI', width: 170 }
+      { label: 'VẬN ĐỘNG VIÊN 1', width: 380 },   // gộp tên + năm sinh
+      { label: 'VẬN ĐỘNG VIÊN 2', width: 380 },   // gộp tên + năm sinh
+      { label: 'TỔNG TUỔI', width: 190 }
     ];
 
-    const ROW_H = 48;
+    const ROW_H = 52;
     const HEADER_H = 50;
-    const HEADER_Y = 200;
-    const FOOTER_H = 110;
+    const HEADER_Y = 180;
+    const FOOTER_H = 100;
 
     const H = HEADER_Y + HEADER_H + data.length * ROW_H + FOOTER_H;
     const cv = document.createElement('canvas');
@@ -803,30 +817,26 @@ async function exportToImage() {
     ctx.fillStyle = '#ffffff';
     ctx.fillRect(0, 0, W, H);
 
-    // === HEADER XANH ===
-    const headerGrad = ctx.createLinearGradient(0, 0, 0, 170);
+    // === HEADER XANH (BỎ DÒNG "Đôi Hỗn Hợp 100+") ===
+    const headerGrad = ctx.createLinearGradient(0, 0, 0, 160);
     headerGrad.addColorStop(0, '#0056b3');
     headerGrad.addColorStop(1, '#007bff');
     ctx.fillStyle = headerGrad;
-    ctx.fillRect(0, 0, W, 170);
+    ctx.fillRect(0, 0, W, 160);
 
     ctx.textAlign = 'center';
     ctx.fillStyle = '#ffffff';
     ctx.font = '800 34px Montserrat, sans-serif';
     ctx.fillText('DANH SÁCH ĐĂNG KÝ', W / 2, 55);
 
-    ctx.font = '700 20px Montserrat, sans-serif';
+    ctx.font = '700 22px Montserrat, sans-serif';
     ctx.fillStyle = '#cfe6ff';
-    ctx.fillText('PICKLEBALL 100+ CHAMPIONSHIP 2026', W / 2, 90);
-
-    ctx.font = '700 16px Montserrat, sans-serif';
-    ctx.fillStyle = '#e3f2fd';
-    ctx.fillText('Đôi Hỗn Hợp 100+', W / 2, 120);
+    ctx.fillText('PICKLEBALL 100+ CHAMPIONSHIP 2026', W / 2, 95);
 
     ctx.font = '600 14px Montserrat, sans-serif';
     ctx.fillStyle = '#ffffff';
     const tourLabel = currentTourValue ? currentTourValue.toUpperCase() : 'TẤT CẢ';
-    ctx.fillText(`${tourLabel}  •  Tổng: ${data.length} đội  •  Ngày: ${new Date().toLocaleDateString('vi-VN')}`, W / 2, 150);
+    ctx.fillText(`${tourLabel}  •  Tổng: ${data.length} đội  •  Ngày: ${new Date().toLocaleDateString('vi-VN')}`, W / 2, 135);
 
     // === VẼ BẢNG ===
     let y = HEADER_Y;
@@ -848,14 +858,18 @@ async function exportToImage() {
     y += HEADER_H;
 
     // -- Dữ liệu --
-    ctx.font = '600 12.5px Montserrat, sans-serif';
     data.forEach((item, i) => {
       const age1 = CURRENT_YEAR - (parseInt(item.yob1) || CURRENT_YEAR);
       const age2 = CURRENT_YEAR - (parseInt(item.yob2) || CURRENT_YEAR);
-      const totalAge = parseInt(item.total_age) || (age1 + age2);
+      const totalAge = ageMap.get(item.id);
+      const isMaxAge = (totalAge === maxAge);
 
-      // Nền hàng xen kẽ
-      ctx.fillStyle = (i % 2 === 0) ? '#ffffff' : '#f5faff';
+      // Nền hàng: highlight vàng cho cặp lớn tuổi nhất, xen kẽ trắng/xanh nhạt cho các hàng khác
+      if (isMaxAge) {
+        ctx.fillStyle = '#fff9e6'; // vàng nhạt nổi bật
+      } else {
+        ctx.fillStyle = (i % 2 === 0) ? '#ffffff' : '#f5faff';
+      }
       ctx.fillRect(TABLE_X, y, TABLE_W, ROW_H);
 
       // Viền dưới hàng
@@ -866,68 +880,76 @@ async function exportToImage() {
       ctx.lineTo(TABLE_X + TABLE_W, y + ROW_H);
       ctx.stroke();
 
-      // Border trái xanh cho hàng
-      ctx.fillStyle = '#0056b3';
+      // Border trái: vàng cho max age, xanh cho thường
+      ctx.fillStyle = isMaxAge ? '#ffc107' : '#0056b3';
       ctx.fillRect(TABLE_X, y, 4, ROW_H);
 
-      // === CỘT 1: STT ===
-      ctx.fillStyle = '#555555';
-      ctx.font = '700 14px Montserrat, sans-serif';
+      // === CỘT 1: STT (thêm huy hiệu 🏆 nếu max age) ===
+      ctx.fillStyle = isMaxAge ? '#b8860b' : '#555555';
+      ctx.font = (isMaxAge ? '800 ' : '700 ') + '14px Montserrat, sans-serif';
       ctx.textAlign = 'center';
-      ctx.fillText(String(i + 1), TABLE_X + COLS[0].width / 2, y + ROW_H / 2 + 5);
+      const sttText = isMaxAge ? ('🏆 ' + (i + 1)) : String(i + 1);
+      ctx.fillText(sttText, TABLE_X + COLS[0].width / 2, y + ROW_H / 2 + 5);
 
-      // === CỘT 2: Tên VĐV 1 (MÀU XANH DƯƠNG) ===
-      const name1X = TABLE_X + COLS[0].width + 8;
-      const name1W = COLS[1].width - 16;
-      ctx.fillStyle = '#0056b3'; // xanh dương
-      ctx.font = '700 12.5px Montserrat, sans-serif';
+      // === CỘT 2: VĐV 1 (Tên + Năm sinh gộp sát nhau) ===
+      const col1X = TABLE_X + COLS[0].width;
+      const col1W = COLS[1].width;
+      const name1Text = (item.name1 || '').toUpperCase();
+      const yob1Text = 'SN: ' + (item.yob1 || '');
+
+      // Tên VĐV 1: xanh dương, in đậm hơn nếu max age
+      ctx.fillStyle = '#0056b3';
+      ctx.font = (isMaxAge ? '800 ' : '700 ') + '13px Montserrat, sans-serif';
       ctx.textAlign = 'left';
-      const name1Fitted = fitText(ctx, (item.name1 || '').toUpperCase(), name1W);
-      ctx.fillText(name1Fitted, name1X, y + ROW_H / 2 + 4);
+      const name1Fitted = fitText(ctx, name1Text, col1W - 16);
+      ctx.fillText(name1Fitted, col1X + 8, y + ROW_H / 2 - 6);
 
-      // === CỘT 3: Năm sinh VĐV 1 ===
-      const yob1X = TABLE_X + COLS[0].width + COLS[1].width;
+      // Năm sinh VĐV 1: sát ngay dưới tên, màu xám
       ctx.fillStyle = '#555555';
-      ctx.font = '600 12px Montserrat, sans-serif';
-      ctx.textAlign = 'center';
-      ctx.fillText(String(item.yob1 || ''), yob1X + COLS[2].width / 2, y + ROW_H / 2 + 4);
+      ctx.font = '600 11px Montserrat, sans-serif';
+      ctx.fillText(yob1Text, col1X + 8, y + ROW_H / 2 + 10);
 
-      // === CỘT 4: Tên VĐV 2 (MÀU XANH LÁ ĐẬM) ===
-      const name2X = TABLE_X + COLS[0].width + COLS[1].width + COLS[2].width + 8;
-      const name2W = COLS[3].width - 16;
-      ctx.fillStyle = '#155724'; // xanh lá đậm
-      ctx.font = '700 12.5px Montserrat, sans-serif';
+      // === CỘT 3: VĐV 2 (Tên + Năm sinh gộp sát nhau) ===
+      const col2X = TABLE_X + COLS[0].width + COLS[1].width;
+      const col2W = COLS[2].width;
+      const name2Text = (item.name2 || '').toUpperCase();
+      const yob2Text = 'SN: ' + (item.yob2 || '');
+
+      // Tên VĐV 2: xanh lá đậm, in đậm hơn nếu max age
+      ctx.fillStyle = '#155724';
+      ctx.font = (isMaxAge ? '800 ' : '700 ') + '13px Montserrat, sans-serif';
       ctx.textAlign = 'left';
-      const name2Fitted = fitText(ctx, (item.name2 || '').toUpperCase(), name2W);
-      ctx.fillText(name2Fitted, name2X, y + ROW_H / 2 + 4);
+      const name2Fitted = fitText(ctx, name2Text, col2W - 16);
+      ctx.fillText(name2Fitted, col2X + 8, y + ROW_H / 2 - 6);
 
-      // === CỘT 5: Năm sinh VĐV 2 ===
-      const yob2X = TABLE_X + COLS[0].width + COLS[1].width + COLS[2].width + COLS[3].width;
+      // Năm sinh VĐV 2: sát ngay dưới tên
       ctx.fillStyle = '#555555';
-      ctx.font = '600 12px Montserrat, sans-serif';
-      ctx.textAlign = 'center';
-      ctx.fillText(String(item.yob2 || ''), yob2X + COLS[4].width / 2, y + ROW_H / 2 + 4);
+      ctx.font = '600 11px Montserrat, sans-serif';
+      ctx.fillText(yob2Text, col2X + 8, y + ROW_H / 2 + 10);
 
-      // === CỘT 6: Tổng tuổi (badge màu) ===
-      const ageX = TABLE_X + COLS[0].width + COLS[1].width + COLS[2].width + COLS[3].width + COLS[4].width;
-      const badgeW = 80, badgeH = 30;
-      const badgeX = ageX + (COLS[5].width - badgeW) / 2;
+      // === CỘT 4: TỔNG TUỔI (1 màu duy nhất: XANH DƯƠNG ĐẬM) ===
+      const col3X = TABLE_X + COLS[0].width + COLS[1].width + COLS[2].width;
+      const badgeW = 90, badgeH = 32;
+      const badgeX = col3X + (COLS[3].width - badgeW) / 2;
       const badgeY = y + (ROW_H - badgeH) / 2;
 
-      if (totalAge < MIN_AGE) {
-        ctx.fillStyle = '#dc3545';
-      } else if (totalAge >= 100) {
-        ctx.fillStyle = '#155724'; // xanh lá đậm cho 100+
-      } else {
-        ctx.fillStyle = '#0056b3'; // xanh dương thường
-      }
-      rr(ctx, badgeX, badgeY, badgeW, badgeH, 15);
+      // MÀU DUY NHẤT: xanh dương đậm (#003d82)
+      ctx.fillStyle = '#003d82';
+      rr(ctx, badgeX, badgeY, badgeW, badgeH, 16);
       ctx.fill();
 
+      // Nếu là max age, thêm viền vàng quanh badge
+      if (isMaxAge) {
+        ctx.strokeStyle = '#ffc107';
+        ctx.lineWidth = 2;
+        rr(ctx, badgeX - 2, badgeY - 2, badgeW + 4, badgeH + 4, 18);
+        ctx.stroke();
+      }
+
       ctx.fillStyle = '#ffffff';
-      ctx.font = '800 15px Montserrat, sans-serif';
+      ctx.font = (isMaxAge ? '800 ' : '800 ') + '16px Montserrat, sans-serif';
       ctx.textAlign = 'center';
-      ctx.fillText(String(totalAge), badgeX + badgeW / 2, badgeY + badgeH / 2 + 5);
+      ctx.fillText(String(totalAge), badgeX + badgeW / 2, badgeY + badgeH / 2 + 6);
 
       y += ROW_H;
     });
