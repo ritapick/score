@@ -1095,74 +1095,80 @@ function computeKOTeams() {
   var numGroups = DATA.groups.filter(g => DATA.gStage && g.stage_id === DATA.gStage.id).length;
   if (numGroups < 2) return null;
   
-  if (numGroups === 4 && DATA.koRule) {
-    var rules = {
-      1: [ { code: 'TK1', home: '1A', away: '2B' }, { code: 'TK2', home: '2A', away: '1B' }, { code: 'TK3', home: '1C', away: '2D' }, { code: 'TK4', home: '1D', away: '2C' } ],
-      2: [ { code: 'TK1', home: '1A', away: '2C' }, { code: 'TK2', home: '1C', away: '2A' }, { code: 'TK3', home: '1B', away: '2D' }, { code: 'TK4', home: '1D', away: '2B' } ],
-      3: [ { code: 'TK1', home: '1A', away: '2D' }, { code: 'TK2', home: '1D', away: '2A' }, { code: 'TK3', home: '1B', away: '2C' }, { code: 'TK4', home: '1C', away: '2B' } ]
-    };
-    var selectedRules = rules[DATA.koRule];
-    var matches = [];
-    selectedRules.forEach(function(rule, index) {
-      var homeTeam = getTeamByPosition(rule.home.slice(-1), parseInt(rule.home[0]));
-      var awayTeam = getTeamByPosition(rule.away.slice(-1), parseInt(rule.away[0]));
-      matches.push({
-        round: 2, slot: 9 + index, h: homeTeam ? homeTeam.id : null, a: awayTeam ? awayTeam.id : null,
-        code: rule.code, h_pos: homeTeam ? homeTeam.pos : rule.home, a_pos: awayTeam ? awayTeam.pos : rule.away
-      });
+  var advancing = [], allSt = {};
+  DATA.groups.forEach(g => {
+    if (!DATA.gStage || g.stage_id !== DATA.gStage.id) return;
+    var st = standings(g.id);
+    st.forEach(s => allSt[s.id] = s);
+    advancing.push({
+      groupCode: g.code,
+      pos1: { teamId: (st.length > 0 && isTeamGroupComplete(st[0].id, g.id)) ? st[0].id : null, pos: "1" + g.code, stats: (st.length > 0) ? allSt[st[0].id] : null },
+      pos2: { teamId: (st.length > 1 && isTeamGroupComplete(st[1].id, g.id)) ? st[1].id : null, pos: "2" + g.code, stats: (st.length > 1) ? allSt[st[1].id] : null },
+      pos3: { teamId: (st.length > 2 && isTeamGroupComplete(st[2].id, g.id)) ? st[2].id : null, pos: "3" + g.code, stats: (st.length > 2) ? allSt[st[2].id] : null }
     });
-    matches.push({round: 3, slot: 13, h: null, a: null, code: "BK1", h_pos: "Thắng TK1", a_pos: "Thắng TK3"});
-    matches.push({round: 3, slot: 14, h: null, a: null, code: "BK2", h_pos: "Thắng TK2", a_pos: "Thắng TK4"});
-    matches.push({round: 4, slot: 15, h: null, a: null, code: "CK", h_pos: "Thắng BK1", a_pos: "Thắng BK2"});
-  } else {
-    var advancing = [], allSt = {};
-    DATA.groups.forEach(g => {
-      if (!DATA.gStage || g.stage_id !== DATA.gStage.id) return;
-      var st = standings(g.id);
-      st.forEach(s => allSt[s.id] = s);
-      advancing.push({
-        groupCode: g.code,
-        pos1: { teamId: (st.length > 0 && isTeamGroupComplete(st[0].id, g.id)) ? st[0].id : null, pos: "1" + g.code, stats: (st.length > 0) ? allSt[st[0].id] : null },
-        pos2: { teamId: (st.length > 1 && isTeamGroupComplete(st[1].id, g.id)) ? st[1].id : null, pos: "2" + g.code, stats: (st.length > 1) ? allSt[st[1].id] : null },
-        pos3: { teamId: (st.length > 2 && isTeamGroupComplete(st[2].id, g.id)) ? st[2].id : null, pos: "3" + g.code, stats: (st.length > 2) ? allSt[st[2].id] : null }
-      });
-    });
-    var result = { matches: [] };
+  });
+  var result = { matches: [] };
+  
+  if (numGroups === 2) {
+    var pos1A = advancing[0].pos1, pos2A = advancing[0].pos2;
+    var pos1B = advancing[1].pos1, pos2B = advancing[1].pos2;
     
-    if (numGroups === 2) {
-      var pos1A = advancing[0].pos1, pos2A = advancing[0].pos2;
-      var pos1B = advancing[1].pos1, pos2B = advancing[1].pos2;
-      result.matches.push({round: 3, slot: 13, h: pos1A.teamId, a: pos2B.teamId, code: "BK1", h_pos: pos1A.pos, a_pos: pos2B.pos});
-      result.matches.push({round: 3, slot: 14, h: pos2A.teamId, a: pos1B.teamId, code: "BK2", h_pos: pos2A.pos, a_pos: pos1B.pos});
-      result.matches.push({round: 4, slot: 15, h: null, a: null, code: "CK", h_pos: "Thắng BK1", a_pos: "Thắng BK2"});
-    } else if (numGroups === 3) {
-      var team1A = advancing[0].pos1, team1B = advancing[1].pos1, team1C = advancing[2].pos1;
-      var team2A = advancing[0].pos2, team2B = advancing[1].pos2, team2C = advancing[2].pos2;
-      var allThirdPlaces = [
-        { teamId: advancing[0].pos3.teamId, pos: advancing[0].pos3.pos, stats: advancing[0].pos3.stats, groupCode: 'A' },
-        { teamId: advancing[1].pos3.teamId, pos: advancing[1].pos3.pos, stats: advancing[1].pos3.stats, groupCode: 'B' },
-        { teamId: advancing[2].pos3.teamId, pos: advancing[2].pos3.pos, stats: advancing[2].pos3.stats, groupCode: 'C' }
-      ];
-      
-      var sortedThirdPlaces = allThirdPlaces.slice().sort((a, b) => {
-        if (!a.stats && !b.stats) return a.groupCode.localeCompare(b.groupCode);
-        if (!a.stats) return 1; if (!b.stats) return -1;
-        if (b.stats.w !== a.stats.w) return b.stats.w - a.stats.w;
-        var da = a.stats.pf - a.stats.pa, db = b.stats.pf - b.stats.pa;
-        if (db !== da) return db - da;
-        return b.stats.pf - a.stats.pf;
+    // 🌟 Marathon 2 bảng: Chung kết (Nhất A vs Nhất B)
+    result.matches.push({round: 4, slot: 15, h: pos1A.teamId, a: pos1B.teamId, code: "CK", h_pos: "Nhất A", a_pos: "Nhất B"});
+    
+    // 🌟 Marathon 2 bảng: Tranh hạng 3 (Nhì A vs Nhì B)
+    result.matches.push({round: 5, slot: 16, h: pos2A.teamId, a: pos2B.teamId, code: "3RD", h_pos: "Nhì A", a_pos: "Nhì B"});
+    
+  } else if (numGroups === 3) {
+    var team1A = advancing[0].pos1, team1B = advancing[1].pos1, team1C = advancing[2].pos1;
+    var team2A = advancing[0].pos2, team2B = advancing[1].pos2, team2C = advancing[2].pos2;
+    var allThirdPlaces = [
+      { teamId: advancing[0].pos3.teamId, pos: advancing[0].pos3.pos, stats: advancing[0].pos3.stats, groupCode: 'A' },
+      { teamId: advancing[1].pos3.teamId, pos: advancing[1].pos3.pos, stats: advancing[1].pos3.stats, groupCode: 'B' },
+      { teamId: advancing[2].pos3.teamId, pos: advancing[2].pos3.pos, stats: advancing[2].pos3.stats, groupCode: 'C' }
+    ];
+    
+    var sortedThirdPlaces = allThirdPlaces.slice().sort((a, b) => {
+      if (!a.stats && !b.stats) return a.groupCode.localeCompare(b.groupCode);
+      if (!a.stats) return 1; if (!b.stats) return -1;
+      if (b.stats.w !== a.stats.w) return b.stats.w - a.stats.w;
+      var da = a.stats.pf - a.stats.pa, db = b.stats.pf - b.stats.pa;
+      if (db !== da) return db - da;
+      return b.stats.pf - a.stats.pf;
+    });
+    
+    var team3_1 = sortedThirdPlaces.length >= 1 ? { teamId: sortedThirdPlaces[0].teamId, pos: "3-1", stats: sortedThirdPlaces[0].stats } : null;
+    var team3_2 = sortedThirdPlaces.length >= 2 ? { teamId: sortedThirdPlaces[1].teamId, pos: "3-2", stats: sortedThirdPlaces[1].stats } : null;
+    
+    result.matches.push({round: 2, slot: 9, h: team1A.teamId, a: team3_2 ? team3_2.teamId : null, code: "TK1", h_pos: team1A.pos, a_pos: team3_2 ? team3_2.pos : "3-2"});
+    result.matches.push({round: 2, slot: 10, h: team1B.teamId, a: team3_1 ? team3_1.teamId : null, code: "TK2", h_pos: team1B.pos, a_pos: team3_1 ? team3_1.pos : "3-1"});
+    result.matches.push({round: 2, slot: 11, h: team2A.teamId, a: team1C.teamId, code: "TK3", h_pos: team2A.pos, a_pos: team1C.pos});
+    result.matches.push({round: 2, slot: 12, h: team2B.teamId, a: team2C.teamId, code: "TK4", h_pos: team2B.pos, a_pos: team2C.pos});
+    result.matches.push({round: 3, slot: 13, h: null, a: null, code: "BK1", h_pos: "Thắng TK1", a_pos: "Thắng TK3"});
+    result.matches.push({round: 3, slot: 14, h: null, a: null, code: "BK2", h_pos: "Thắng TK2", a_pos: "Thắng TK4"});
+    result.matches.push({round: 4, slot: 15, h: null, a: null, code: "CK", h_pos: "Thắng BK1", a_pos: "Thắng BK2"});
+    
+    if (DATA.hasThirdPlaceMatch) {
+      result.matches.push({round: 5, slot: 16, h: null, a: null, code: "3RD", h_pos: "Thua BK1", a_pos: "Thua BK2"});
+    }
+    
+  } else {
+    // numGroups >= 4
+    if (numGroups === 4 && DATA.koRule) {
+      var rules = {
+        1: [ { code: 'TK1', home: '1A', away: '2B' }, { code: 'TK2', home: '2A', away: '1B' }, { code: 'TK3', home: '1C', away: '2D' }, { code: 'TK4', home: '1D', away: '2C' } ],
+        2: [ { code: 'TK1', home: '1A', away: '2C' }, { code: 'TK2', home: '1C', away: '2A' }, { code: 'TK3', home: '1B', away: '2D' }, { code: 'TK4', home: '1D', away: '2B' } ],
+        3: [ { code: 'TK1', home: '1A', away: '2D' }, { code: 'TK2', home: '1D', away: '2A' }, { code: 'TK3', home: '1B', away: '2C' }, { code: 'TK4', home: '1C', away: '2B' } ]
+      };
+      var selectedRules = rules[DATA.koRule];
+      selectedRules.forEach(function(rule, index) {
+        var homeTeam = getTeamByPosition(rule.home.slice(-1), parseInt(rule.home[0]));
+        var awayTeam = getTeamByPosition(rule.away.slice(-1), parseInt(rule.away[0]));
+        result.matches.push({
+          round: 2, slot: 9 + index, h: homeTeam ? homeTeam.id : null, a: awayTeam ? awayTeam.id : null,
+          code: rule.code, h_pos: homeTeam ? homeTeam.pos : rule.home, a_pos: awayTeam ? awayTeam.pos : rule.away
+        });
       });
-      
-      var team3_1 = sortedThirdPlaces.length >= 1 ? { teamId: sortedThirdPlaces[0].teamId, pos: "3-1", stats: sortedThirdPlaces[0].stats } : null;
-      var team3_2 = sortedThirdPlaces.length >= 2 ? { teamId: sortedThirdPlaces[1].teamId, pos: "3-2", stats: sortedThirdPlaces[1].stats } : null;
-      
-      result.matches.push({round: 2, slot: 9, h: team1A.teamId, a: team3_2 ? team3_2.teamId : null, code: "TK1", h_pos: team1A.pos, a_pos: team3_2 ? team3_2.pos : "3-2"});
-      result.matches.push({round: 2, slot: 10, h: team1B.teamId, a: team3_1 ? team3_1.teamId : null, code: "TK2", h_pos: team1B.pos, a_pos: team3_1 ? team3_1.pos : "3-1"});
-      result.matches.push({round: 2, slot: 11, h: team2A.teamId, a: team1C.teamId, code: "TK3", h_pos: team2A.pos, a_pos: team1C.pos});
-      result.matches.push({round: 2, slot: 12, h: team2B.teamId, a: team2C.teamId, code: "TK4", h_pos: team2B.pos, a_pos: team2C.pos});
-      result.matches.push({round: 3, slot: 13, h: null, a: null, code: "BK1", h_pos: "Thắng TK1", a_pos: "Thắng TK3"});
-      result.matches.push({round: 3, slot: 14, h: null, a: null, code: "BK2", h_pos: "Thắng TK2", a_pos: "Thắng TK4"});
-      result.matches.push({round: 4, slot: 15, h: null, a: null, code: "CK", h_pos: "Thắng BK1", a_pos: "Thắng BK2"});
     } else {
       var firstPlaces = advancing.map(a => a.pos1);
       var secondPlaces = advancing.map(a => a.pos2);
@@ -1209,26 +1215,18 @@ function computeKOTeams() {
         var h_info = seeds[pairings[i][0]], a_info = seeds[pairings[i][1]];
         result.matches.push({round: 1, slot: i + 1, h: h_info.teamId, a: a_info.teamId, code: "V16-" + (i + 1), h_pos: h_info.pos, a_pos: a_info.pos, isBye: (i === 7 && byeTeam)});
       }
-      result.matches.push({round: 2, slot: 9, h: null, a: null, code: "TK1", h_pos: "Thắng V16-1", a_pos: "Thắng V16-8"});
-      result.matches.push({round: 2, slot: 10, h: null, a: null, code: "TK2", h_pos: "Thắng V16-4", a_pos: "Thắng V16-5"});
-      result.matches.push({round: 2, slot: 11, h: null, a: null, code: "TK3", h_pos: "Thắng V16-3", a_pos: "Thắng V16-6"});
-      result.matches.push({round: 2, slot: 12, h: null, a: null, code: "TK4", h_pos: "Thắng V16-2", a_pos: "Thắng V16-7"});
-      result.matches.push({round: 3, slot: 13, h: null, a: null, code: "BK1", h_pos: "Thắng TK1", a_pos: "Thắng TK3"});
-      result.matches.push({round: 3, slot: 14, h: null, a: null, code: "BK2", h_pos: "Thắng TK2", a_pos: "Thắng TK4"});
-      result.matches.push({round: 4, slot: 15, h: null, a: null, code: "CK", h_pos: "Thắng BK1", a_pos: "Thắng BK2"});
     }
-  }
-  
-  // 🌟 Thêm trận tranh hạng 3 cho TẤT CẢ các trường hợp (2, 3, 4+ bảng) nếu được bật
-  if (DATA.hasThirdPlaceMatch) {
-    var koMatches = DATA.matches.filter(m => !m.group_id);
-    var hasBK = koMatches.some(m => Number(m.round) === 3);
-    if (hasBK) {
-      // Chỉ thêm nếu đã có Bán kết (tránh lỗi khi chưa tạo KO đầy đủ)
-      var existingThird = koMatches.find(m => Number(m.round) === 5 && Number(m.bracket_slot) === 16);
-      if (!existingThird) {
-         // Sẽ được tạo bởi toggleThirdPlaceMatch hoặc lần tạo KO tiếp theo
-      }
+    
+    result.matches.push({round: 2, slot: 9, h: null, a: null, code: "TK1", h_pos: "Thắng V16-1", a_pos: "Thắng V16-8"});
+    result.matches.push({round: 2, slot: 10, h: null, a: null, code: "TK2", h_pos: "Thắng V16-4", a_pos: "Thắng V16-5"});
+    result.matches.push({round: 2, slot: 11, h: null, a: null, code: "TK3", h_pos: "Thắng V16-3", a_pos: "Thắng V16-6"});
+    result.matches.push({round: 2, slot: 12, h: null, a: null, code: "TK4", h_pos: "Thắng V16-2", a_pos: "Thắng V16-7"});
+    result.matches.push({round: 3, slot: 13, h: null, a: null, code: "BK1", h_pos: "Thắng TK1", a_pos: "Thắng TK3"});
+    result.matches.push({round: 3, slot: 14, h: null, a: null, code: "BK2", h_pos: "Thắng TK2", a_pos: "Thắng TK4"});
+    result.matches.push({round: 4, slot: 15, h: null, a: null, code: "CK", h_pos: "Thắng BK1", a_pos: "Thắng BK2"});
+    
+    if (DATA.hasThirdPlaceMatch) {
+      result.matches.push({round: 5, slot: 16, h: null, a: null, code: "3RD", h_pos: "Thua BK1", a_pos: "Thua BK2"});
     }
   }
   
@@ -1251,11 +1249,6 @@ async function createKO() {
     var koData = computeKOTeams(); 
     if (!koData) return;
     
-    // 🌟 Bổ sung trận tranh hạng 3 vào koData nếu được bật
-    if (DATA.hasThirdPlaceMatch) {
-      koData.matches.push({round: 5, slot: 16, h: null, a: null, code: "3RD", h_pos: "Thua BK1", a_pos: "Thua BK2"});
-    }
-
     var eventIndex = DATA.events.findIndex(e => e.id === DATA.eid);
     var prefix = DATA.tournament.code + pad(eventIndex + 1, 1);
     var { data: oldKoMatches } = await sb.from("matches").select("id").eq("event_id", DATA.eid).eq("stage_id", DATA.kStage.id);
@@ -1432,7 +1425,7 @@ async function toggleThirdPlaceMatch(checked) {
           saveManualOverrides();
         }
         await sb.from("matches").delete().eq("id", existingThird.id);
-        toast("⚪ Đã xóa trận tranh hạng 3 (2 đội thua BK đồng hạng 3)");
+        toast("⚪ Đã xóa trận tranh hạng 3");
       } catch(e) {
         alert("❌ Lỗi: " + e.message);
         DATA.hasThirdPlaceMatch = true;
@@ -1953,7 +1946,8 @@ function render() {
 function renderStandingsTable(gid, st) {
   var grp = DATA.groups.find(g => g.id === gid);
   var groupIndex = DATA.groups.filter(x=>x.stage_id===DATA.gStage.id).findIndex(g=>g.id===gid);
-  var qualifyCount = getQualifyCountForGroup(groupIndex, grp.code, DATA.groups.filter(x=>x.stage_id===DATA.gStage.id).length);
+  var numGroups = DATA.groups.filter(g => g.stage_id === DATA.gStage.id).length;
+  var qualifyCount = getQualifyCountForGroup(groupIndex, grp.code, numGroups);
   var advancingThirdIds = getAdvancingThirdPlaceTeamIds();
   
   var H = '<table><thead><tr><th>#</th><th style="text-align:left">Đội</th><th>W</th><th>L</th><th>HS</th><th>GF</th></tr></thead><tbody>';
@@ -1962,16 +1956,32 @@ function renderStandingsTable(gid, st) {
     var isComplete = isTeamGroupComplete(t.id, gid);
     
     var qClass = "";
-    if (i < qualifyCount && isComplete) {
-      qClass = " qualify";
-    } else if (advancingThirdIds.includes(t.id) && isComplete) {
-      qClass = " qualify-third";
+    var statusText = "";
+    
+    if (isComplete) {
+      if (numGroups === 2) {
+        if (i === 0) { qClass = " qualify"; statusText = " (Nhất)"; }
+        else if (i === 1) { qClass = " qualify"; statusText = " (Nhì)"; }
+        else if (i === 2) { qClass = " qualify-third"; statusText = " (Ba)"; }
+        else { statusText = " (Khuyến khích)"; }
+      } else {
+        if (i < qualifyCount) {
+          qClass = " qualify";
+        } else if (advancingThirdIds.includes(t.id)) {
+          qClass = " qualify-third";
+        }
+        var groupTeams = DATA.groupTeams.filter(gt => gt.group_id === gid);
+        var requiredMatches = groupTeams.length - 1;
+        var finishedMatches = countTeamFinishedMatches(t.id, gid);
+        statusText = " (" + finishedMatches + "/" + requiredMatches + ")";
+      }
+    } else {
+      var groupTeams = DATA.groupTeams.filter(gt => gt.group_id === gid);
+      var requiredMatches = groupTeams.length - 1;
+      var finishedMatches = countTeamFinishedMatches(t.id, gid);
+      statusText = " (" + finishedMatches + "/" + requiredMatches + ")";
     }
     
-    var groupTeams = DATA.groupTeams.filter(gt => gt.group_id === gid);
-    var requiredMatches = groupTeams.length - 1;
-    var finishedMatches = countTeamFinishedMatches(t.id, gid);
-    var statusText = isComplete ? "" : " (" + finishedMatches + "/" + requiredMatches + ")";
     var l = t.played - t.w;
     H += '<tr class="'+qClass+'"><td class="rank">'+(i+1)+'</td><td class="team-name">'+esc(tName(t.id)||'—')+statusText+'</td><td class="wins">'+t.w+'</td><td class="losses">'+l+'</td><td class="diff '+(diff>0?'pos':'neg')+'">'+(diff>0?'+':'')+diff+'</td><td class="pf">'+t.pf+'</td></tr>';
   });
@@ -1979,22 +1989,9 @@ function renderStandingsTable(gid, st) {
   return H;
 }
 
-function getKoDisplayName(m, side) {
-  var teamId = m[side + '_team_id'];
-  var bracketPos = m[side + '_bracket_position'];
-  
-  if (teamId) {
-    return tName(teamId);
-  }
-  if (bracketPos === 'BYE') {
-    return 'BYE';
-  }
-  return bracketPos || 'TBD';
-}
-
 function renderMatchRow(m, isKO) {
-  var hn = isKO ? getKoDisplayName(m, 'home') : (m.home_team_id ? tName(m.home_team_id) : (m.home_bracket_position || "TBD"));
-  var an = isKO ? getKoDisplayName(m, 'away') : (m.away_team_id ? tName(m.away_team_id) : (m.away_bracket_position || "TBD"));
+  var hn = m.home_team_id ? tName(m.home_team_id) : (m.home_bracket_position || "TBD");
+  var an = m.away_team_id ? tName(m.away_team_id) : (m.away_bracket_position || "TBD");
   var status = m.match_status || 'scheduled';
   var rowClass = "match-row";
   if (isKO) {
