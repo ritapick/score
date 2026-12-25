@@ -468,6 +468,7 @@ function isMatchFinished(m) {
   return status === 'finished' || status === 'completed' || status === 'bye';
 }
 
+// ✅ Nhận diện trận TRANH HẠNG 3
 function isThirdPlaceMatch(m) {
   if (!m || m.group_id) return false;
   if (Number(m.round) === 5) return true;
@@ -475,6 +476,11 @@ function isThirdPlaceMatch(m) {
   if (/(TP|TH3|HANG|3RD|PT)/.test(code)) return true;
   if (Number(m.bracket_slot) === 16) return true;
   return false;
+}
+
+// ✅ Kiểm tra có trận TP trong dữ liệu không (dùng để quyết định format 2 bảng)
+function hasThirdPlaceMatchInData() {
+  return DATA.matches.some(function(m) { return isThirdPlaceMatch(m); });
 }
 
 function koKeyDoneCount(matches) {
@@ -549,6 +555,7 @@ function findFeedingMatch(prevRound, positionRef) {
   return koMatchesByRound(prevRound)[n - 1] || null;
 }
 
+// ✅✅ FIX: Xử lý đúng cho 2 bảng có tranh hạng 3
 function getDisplayTeamName(teamId, bracketPos, match, isHome) {
   if (teamId) return getMatchTeamName(teamId, bracketPos);
   if (isPrivileged()) return getMatchTeamName(teamId, bracketPos);
@@ -560,12 +567,20 @@ function getDisplayTeamName(teamId, bracketPos, match, isHome) {
 
   var pos = isHome ? match.home_bracket_position : match.away_bracket_position;
 
+  // Vị trí dạng bảng ("1A", "2B"...): resolve từ BXH khi tất cả bảng đã fin
   if (pos && /^\d+[A-Z]$/i.test(pos)) {
     if (!areAllGroupsFinished()) return pos;
+    if (teamId) return getMatchTeamName(teamId, pos);
     return resolveFromGroupPosition(pos);
   }
 
+  // Trận TRANH HẠNG 3 (round 5): lấy đội từ vị trí bảng (2A, 2B) cho 2 bảng
   if (isThirdPlaceMatch(match)) {
+    if (pos && /^\d+[A-Z]$/i.test(pos)) {
+      if (!areAllGroupsFinished()) return pos;
+      return resolveFromGroupPosition(pos);
+    }
+    // Trường hợp TP lấy từ thua BK (3+ bảng)
     var bkM = findFeedingMatch(3, pos);
     if (!bkM || !isMatchFinished(bkM)) {
       return bracketPos ? bracketPos : 'TBD';
@@ -592,6 +607,11 @@ function getDisplayTeamName(teamId, bracketPos, match, isHome) {
   }
 
   if (round === 4) {
+    // CK cho 2 bảng: lấy từ vị trí bảng (1A, 1B)
+    if (pos && /^\d+[A-Z]$/i.test(pos)) {
+      if (!areAllGroupsFinished()) return pos;
+      return resolveFromGroupPosition(pos);
+    }
     var bkMatch = findFeedingMatch(3, pos);
     if (!bkMatch || !isMatchFinished(bkMatch)) {
       return bracketPos ? bracketPos : 'TBD';
@@ -715,8 +735,6 @@ function findLoserFromBK(positionRef) {
   return getLoserOfMatch(koMatchesByRound(3)[n - 1]);
 }
 
-// ✅✅✅ TÌM KIẾM VĐV - LOGIC AND (tất cả từ phải xuất hiện, không cần liên tiếp)
-// tokenizeText: tách text thành mảng token (chữ/số tiếng Việt), mọi ký tự phân cách đều là ranh giới
 function tokenizeText(s) {
   return String(s).toLowerCase().split(/[^0-9a-zà-ỹ]+/).filter(Boolean);
 }
@@ -731,13 +749,10 @@ function textContainsWholeWord(text, keyword) {
   var kwTokens = kw.split(/\s+/).filter(Boolean);
   if (kwTokens.length === 0) return false;
 
-  // Từ đơn: khớp chính xác 1 token (phân biệt "hảo" vs "thảo")
   if (kwTokens.length === 1) {
     return tokens.indexOf(kwTokens[0]) !== -1;
   }
 
-  // ✅ Cụm từ: AND logic - TẤT CẢ các từ phải xuất hiện trong text (không cần liên tiếp)
-  // Giúp khớp cả viết tắt, biến thể khoảng trắng, ký tự đặc biệt khác nhau giữa các trận
   for (var i = 0; i < kwTokens.length; i++) {
     if (tokens.indexOf(kwTokens[i]) === -1) return false;
   }
@@ -1472,10 +1487,12 @@ function getQualifyCountForGroup(groupIndex, groupCode, numGroups) {
   return 2;
 }
 
+// ✅✅ NÂNG CẤP: 2 bảng có tranh hạng 3 → Nhất A vs Nhất B (CK), Nhì A vs Nhì B (TP)
 function computeKOTeams() {
   var numGroups = DATA.groups.filter(g => DATA.gStage && g.stage_id === DATA.gStage.id).length;
   if (numGroups < 2) return null;
   var allGroupsDone = areAllGroupsFinished();
+  var hasTP = hasThirdPlaceMatchInData();
   var advancing = [], allSt = {};
   DATA.groups.forEach(g => {
     if (!DATA.gStage || g.stage_id !== DATA.gStage.id) return;
@@ -1489,6 +1506,14 @@ function computeKOTeams() {
     });
   });
   var result = { matches: [] };
+
+  // ✅ 2 BẢNG CÓ TRANH HẠNG 3: Nhất A vs Nhất B (CK), Nhì A vs Nhì B (TP)
+  if (numGroups === 2 && hasTP) {
+    result.matches.push({round: 4, slot: 15, h: advancing[0].pos1.teamId, a: advancing[1].pos1.teamId, code: "CK", h_pos: advancing[0].pos1.pos, a_pos: advancing[1].pos1.pos});
+    result.matches.push({round: 5, slot: 16, h: advancing[0].pos2.teamId, a: advancing[1].pos2.teamId, code: "TP", h_pos: advancing[0].pos2.pos, a_pos: advancing[1].pos2.pos});
+    return result;
+  }
+
   if (numGroups === 2) {
     var seeds = [advancing[0].pos1, advancing[1].pos2, advancing[1].pos1, advancing[0].pos2];
     result.matches.push({round: 3, slot: 13, h: seeds[0].teamId, a: seeds[3].teamId, code: "BK1", h_pos: seeds[0].pos, a_pos: seeds[3].pos});
@@ -1696,6 +1721,8 @@ function execCopy(text) {
   document.body.removeChild(textArea);
 }
 
+// ✅✅ NÂNG CẤP: Bảng thành tích cho 2 bảng có tranh hạng 3
+// Hạng 1: thắng CK (1A vs 1B), Hạng 2: thua CK, Hạng 3: thắng TP (2A vs 2B)
 function renderFinalStandings(ckMatch, bkMatches, tpMatch) {
   if (!ckMatch && !tpMatch) return '';
   var ckStatus = ckMatch ? (ckMatch.match_status || ((Number(ckMatch.home_score)>0 || Number(ckMatch.away_score)>0) ? "completed" : "scheduled")) : "scheduled";
@@ -1707,6 +1734,8 @@ function renderFinalStandings(ckMatch, bkMatches, tpMatch) {
   var H = '<div class="section-title" style="margin-top:20px"> BẢNG THÀNH TÍCH</div>';
   H += '<div class="group-card" style="border: 2px solid var(--li); background: rgba(163,230,53,0.05);">';
   H += '<table><tbody>';
+
+  // Hạng 1 & 2 từ CK (chỉ hiện khi CK FIN)
   if (ckIsFinished && (h > 0 || a > 0)) {
     var winnerId, loserId;
     if (h > a) { winnerId = ckMatch.home_team_id; loserId = ckMatch.away_team_id; }
@@ -1716,6 +1745,8 @@ function renderFinalStandings(ckMatch, bkMatches, tpMatch) {
     H += '<tr style="background:rgba(163,230,53,.15)"><td style="padding:10px;font-weight:900;color:var(--li);font-size:18px;width:60px;text-align:center">🥇1</td><td style="padding:10px;font-weight:800;font-size:16px;color:var(--li)">' + esc(winnerName || 'TBD') + '</td></tr>';
     H += '<tr><td style="padding:10px;font-weight:900;color:var(--mu);font-size:18px;width:60px;text-align:center">🥈2</td><td style="padding:10px;font-weight:700;font-size:15px;color:var(--mu)">' + esc(loserName || 'TBD') + '</td></tr>';
   }
+
+  // Hạng 3: ưu tiên từ trận TP (2 bảng), fallback từ thua BK (3+ bảng)
   if (tpMatch && isMatchFinished(tpMatch)) {
     var thirdId = getWinnerOfMatch(tpMatch);
     var thirdName = getMatchTeamName(thirdId, null);
@@ -1749,6 +1780,7 @@ function renderEventDetail() {
   var H = '';
   var groups = DATA.groups.filter(function(g){ return g.stage_id === DATA.gStage.id; }).sort(function(a,b){ return a.code.localeCompare(b.code); });
   var numGroups = groups.length;
+  var hasTP = hasThirdPlaceMatchInData();
 
   H += '<div class="search-bar" style="margin:12px 0; display:flex; gap:8px; align-items:center; flex-wrap:wrap;">';
   H += '<input type="text" id="player-search" placeholder="🔍 Tìm VĐV (từ đơn: hảo | AND cụm từ: đình cao thanh phong) — áp dụng TẤT CẢ trận..." value="' + esc(PLAYER_FILTER) + '" style="flex:1; min-width:200px; background:#0d1626; border:1px solid var(--ln); border-radius:8px; padding:8px 12px; color:var(--tx); font-size:13px;" />';
@@ -1848,16 +1880,33 @@ function renderBracketMatchCard(m, codeOverride, isPlaceholder) {
   return H;
 }
 
+// ✅✅ NÂNG CẤP: renderBracketTree cho 2 bảng có tranh hạng 3
 function renderBracketTree(tk, bk, ck, numGroups, tp) {
   var hasTK = tk && tk.length > 0;
   var hasTP = tp && tp.length > 0;
+  var hasBK = bk && bk.length > 0;
   var H = '<div class="bracket-section"><h3>🌳 SƠ ĐỒ NHÁNH ĐẤU</h3><div class="bracket-container"><div class="bracket-tree">';
+
+  // ✅ 2 BẢNG CÓ TRANH HẠNG 3: chỉ có CK (1A vs 1B) và TP (2A vs 2B)
+  if (numGroups === 2 && hasTP && !hasBK && !hasTK) {
+    H += '<div class="bracket-round"><div class="bracket-header ck">🏆 Chung Kết (Nhất A vs Nhất B)</div><div class="bracket-matches-wrapper">';
+    if (ck && ck.length) ck.forEach(function(m) { H += renderBracketMatchCard(m, displayCode(m), false); });
+    else H += renderBracketMatchCard(null, 'Nhất bảng A', true);
+    H += '</div></div>';
+    H += '<div class="bracket-round"><div class="bracket-header tp">🥉 Tranh Hạng 3 (Nhì A vs Nhì B)</div><div class="bracket-matches-wrapper">';
+    tp.forEach(function(m) { H += renderBracketMatchCard(m, displayCode(m), false); });
+    H += '</div></div>';
+    H += '</div></div></div>';
+    return H;
+  }
+
+  // Format cũ (3+ bảng hoặc 2 bảng không có TP)
   if (hasTK) {
     H += '<div class="bracket-round"><div class="bracket-header tk">🎯 Tứ Kết</div><div class="bracket-matches-wrapper">';
     tk.forEach(function(m) { H += renderBracketMatchCard(m, displayCode(m), false); });
     H += '</div></div>';
     H += '<div class="bracket-round"><div class="bracket-header bk">🏅 Bán Kết</div><div class="bracket-matches-wrapper">';
-    if (bk && bk.length) bk.forEach(function(m) { H += renderBracketMatchCard(m, displayCode(m), false); });
+    if (hasBK) bk.forEach(function(m) { H += renderBracketMatchCard(m, displayCode(m), false); });
     else { H += renderBracketMatchCard(null, 'Thắng TK1', true); H += renderBracketMatchCard(null, 'Thắng TK2', true); }
     H += '</div></div>';
     if (hasTP) {
@@ -1871,7 +1920,7 @@ function renderBracketTree(tk, bk, ck, numGroups, tp) {
     H += '</div></div>';
   } else {
     H += '<div class="bracket-round"><div class="bracket-header bk">🏅 Bán Kết</div><div class="bracket-matches-wrapper">';
-    if (bk && bk.length) bk.forEach(function(m) { H += renderBracketMatchCard(m, displayCode(m), false); });
+    if (hasBK) bk.forEach(function(m) { H += renderBracketMatchCard(m, displayCode(m), false); });
     else { H += renderBracketMatchCard(null, 'Nhất bảng A', true); H += renderBracketMatchCard(null, 'Nhất bảng B', true); }
     H += '</div></div>';
     if (hasTP) {
