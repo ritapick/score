@@ -371,12 +371,6 @@ function sanitizeUser(u) {
 }
 
 const isAdmin = () => !!STATE.user && String(STATE.user.username || "").toLowerCase() === "admin";
-const isPrivileged = () => {
-  if (!STATE.user) return false;
-  const u = String(STATE.user.username || "").toLowerCase();
-  const r = String(STATE.user.role || "").toLowerCase();
-  return u === "admin" || u === "referee" || u === "trongtai" || r === "referee" || r === "trongtai";
-};
 const isOwner = t => !!t && (isAdmin() || (!!STATE.user && t.admin_id === STATE.user.id));
 
 function parseLocalDate(str) {
@@ -467,9 +461,9 @@ function getTeamName(id, fallback = "TBD", strip = false) {
 function getWinnerId(m) {
   if (!isMatchFinished(m)) return null;
   const h = Number(m.home_score) || 0, a = Number(m.away_score) || 0;
-  if (h > a) return m.home_team_id || STATE.resolvedKO.get(m.id)?.homeId || null;
-  if (a > h) return m.away_team_id || STATE.resolvedKO.get(m.id)?.awayId || null;
   const r = STATE.resolvedKO.get(m.id);
+  if (h > a) return m.home_team_id || r?.homeId || null;
+  if (a > h) return m.away_team_id || r?.awayId || null;
   const hid = m.home_team_id || r?.homeId, aid = m.away_team_id || r?.awayId;
   if (hid && !aid) return hid;
   if (aid && !hid) return aid;
@@ -558,7 +552,11 @@ function rebuildDerivedCache() {
   STATE.advThirdIds = new Set();
 
   const groups = getGroupStageGroups();
-  let allDone = groups.length > 0;
+  const groupMatches = STATE.matches.filter(m => Boolean(m.group_id));
+  // Mọi trận vòng bảng hiện có đều phải ở trạng thái FIN (finished/completed/bye)
+  const allGroupMatchesFin = groupMatches.length > 0 && groupMatches.every(isMatchFinished);
+  let allDone = groups.length > 0 && allGroupMatchesFin;
+
   const posToTeam = new Map();
   const thirdPlaces = [];
 
@@ -566,11 +564,7 @@ function rebuildDerivedCache() {
     const st = calcStandings(g.id);
     STATE.groupStandings.set(g.id, st);
     const exp = expectedMatchesInGroup(g.id);
-    const doneCount = STATE.matches.filter(m => {
-      if (m.group_id !== g.id) return false;
-      const s = getMatchStatus(m);
-      return s === "completed" || s === "finished";
-    }).length;
+    const doneCount = groupMatches.filter(m => m.group_id === g.id && isMatchFinished(m)).length;
     if (st.length < 2 || doneCount < exp) allDone = false;
     st.forEach((row, idx) => posToTeam.set(`${idx + 1}${g.code}`.toUpperCase(), row.id));
     if (groups.length === 3 && st.length >= 3) thirdPlaces.push({ code: g.code, stats: st[2] });
@@ -598,25 +592,27 @@ function rebuildDerivedCache() {
     list.sort((a, b) => Number(a.bracket_slot) - Number(b.bracket_slot));
   }
 
-  // Resolve KO team IDs theo thứ tự round 1 -> 5 (không mutate STATE.matches gốc)
+  // Chỉ resolve team ID vòng loại trực tiếp khi TOÀN BỘ trận vòng bảng đã FIN
   STATE.resolvedKO = new Map();
   const resolveSide = (dbId, pos) => {
     if (dbId) return dbId;
     if (!pos) return null;
     const up = String(pos).trim().toUpperCase();
-    if (/^\d+[A-Z]$/.test(up)) return allDone ? (posToTeam.get(up) || null) : null;
+    if (/^\d+[A-Z]$/.test(up)) return posToTeam.get(up) || null;
     return resolveSlotTeamId(pos);
   };
 
   for (const r of [1, 2, 3, 4, 5]) {
     const list = STATE.koByRound.get(r) || [];
-    // Tách TP ra xử lý sau nếu vô tình cùng round 4 với CK
     const ordered = [...list.filter(m => !isThirdPlaceMatch(m)), ...list.filter(isThirdPlaceMatch)];
     for (const m of ordered) {
-      STATE.resolvedKO.set(m.id, {
-        homeId: resolveSide(m.home_team_id, m.home_bracket_position),
-        awayId: resolveSide(m.away_team_id, m.away_bracket_position)
-      });
+      STATE.resolvedKO.set(m.id, STATE.allGroupsDone
+        ? {
+            homeId: resolveSide(m.home_team_id, m.home_bracket_position),
+            awayId: resolveSide(m.away_team_id, m.away_bracket_position)
+          }
+        : { homeId: null, awayId: null }
+      );
     }
   }
 }
@@ -624,16 +620,22 @@ function rebuildDerivedCache() {
 function getDisplayTeam(m, isHome) {
   const dbId = isHome ? m.home_team_id : m.away_team_id;
   const pos = isHome ? m.home_bracket_position : m.away_bracket_position;
-  if (isPrivileged()) {
+
+  // Vòng bảng: luôn hiển thị tên đội thật
+  if (m.group_id) {
     return { name: getTeamName(dbId, pos || "TBD"), isTbd: !dbId };
   }
-  if (!m.group_id && pos && /^\d+[A-Z]$/i.test(pos.trim()) && !STATE.allGroupsDone) {
-    return { name: pos.trim(), isTbd: true };
+
+  // Vòng loại trực tiếp: chưa FIN hết vòng bảng thì KHÔNG hiện tên đội
+  if (!STATE.allGroupsDone) {
+    return { name: pos ? String(pos).trim() : "TBD", isTbd: true };
   }
+
+  // Đã FIN hết vòng bảng: hiển thị tên đội từ DB hoặc tự động resolve
   const resolved = STATE.resolvedKO.get(m.id);
-  const tid = m.group_id ? dbId : (isHome ? resolved?.homeId : resolved?.awayId);
+  const tid = isHome ? resolved?.homeId : resolved?.awayId;
   if (tid) return { name: getTeamName(tid, pos || "TBD"), isTbd: false };
-  return { name: pos || "TBD", isTbd: true };
+  return { name: pos ? String(pos).trim() : "TBD", isTbd: true };
 }
 
 function displayCode(m) {
@@ -673,7 +675,7 @@ function getFinishedStateSignature(matches) {
     if (m.group_id) groupDone++;
     else if (Number(m.round) >= 3 || isThirdPlaceMatch(m)) koKeyDone++;
   }
-  return `${matches.length}:${groupDone}:${koKeyDone}`;
+  return `${matches.length}:${groupDone}:${koKeyDone}:${STATE.allGroupsDone ? 1 : 0}`;
 }
 
 /* ==================== AUTH ==================== */
@@ -977,11 +979,12 @@ async function pollMatchesOnce() {
     if (!changed) return;
 
     const oldSig = getFinishedStateSignature(STATE.matches);
-    const newSig = getFinishedStateSignature(data);
+    const oldAllDone = STATE.allGroupsDone;
     STATE.matches = data;
     rebuildDerivedCache();
+    const newSig = getFinishedStateSignature(STATE.matches);
 
-    if (oldSig !== newSig) render();
+    if (oldSig !== newSig || oldAllDone !== STATE.allGroupsDone) render();
     else { updateMatchRowsDOM(); updateBracketDOM(); updateStandingsDOM(); }
 
     if (openMatchChanged) await loadRallies(currentTimelineMatchId);
@@ -1101,7 +1104,7 @@ function renderBracketTree(tk, bk, ck, tp) {
 }
 
 function renderFinalStandings(ckMatch, bkMatches, tpMatch) {
-  if (!ckMatch && !tpMatch) return "";
+  if (!STATE.allGroupsDone || (!ckMatch && !tpMatch)) return "";
   let rows = "";
   if (ckMatch && isMatchFinished(ckMatch)) {
     const wid = getWinnerId(ckMatch), lid = getLoserId(ckMatch);
@@ -1159,11 +1162,7 @@ function renderEventDetail() {
 
   const bxhCards = groups.map(g => {
     const teamsCount = teamsInGroup(g.id).length;
-    const done = STATE.matches.filter(m => {
-      if (m.group_id !== g.id) return false;
-      const s = getMatchStatus(m);
-      return s === "completed" || s === "finished";
-    }).length;
+    const done = STATE.matches.filter(m => m.group_id === g.id && isMatchFinished(m)).length;
     const exp = expectedMatchesInGroup(g.id);
     return `<div class="group-card" data-group-id="${esc(g.id)}">
       <h4>📋 Bảng ${esc(g.code)} <span class="badge">${teamsCount} đội · ${done}/${exp} trận</span></h4>
@@ -1196,7 +1195,7 @@ function renderEventDetail() {
       : "";
 
     html += `<div class="ko-section"><h3>🔥 VÒNG LOẠI TRỰC TIẾP</h3>
-      <div style="margin-bottom:8px;color:var(--mu);font-size:11px">💡 Danh sách được thể hiện sau khi hoàn thành các trận vòng bảng</div>
+      <div style="margin-bottom:8px;color:var(--mu);font-size:11px">💡 Tên đội vòng loại trực tiếp chỉ hiển thị khi tất cả trận vòng bảng đã kết thúc (FIN)</div>
       ${koGroup("🎯 VÒNG 1/16", "r16", r16)}
       ${koGroup("🎯 TỨ KẾT", "tk", tk)}
       ${koGroup("🏅 BÁN KẾT", "bk", bk)}
@@ -1336,11 +1335,7 @@ function updateStandingsDOM() {
     const card = document.querySelector(`.group-card[data-group-id="${CSS.escape(String(g.id))}"]`);
     if (!card) continue;
     const teamsCount = teamsInGroup(g.id).length;
-    const done = STATE.matches.filter(m => {
-      if (m.group_id !== g.id) return false;
-      const s = getMatchStatus(m);
-      return s === "completed" || s === "finished";
-    }).length;
+    const done = STATE.matches.filter(m => m.group_id === g.id && isMatchFinished(m)).length;
     const badge = card.querySelector(".badge");
     if (badge) badge.textContent = `${teamsCount} đội · ${done}/${expectedMatchesInGroup(g.id)} trận`;
     const tbody = card.querySelector("tbody");
@@ -1474,12 +1469,10 @@ function bindEvents() {
   $("cp-submit").addEventListener("click", doChangePassword);
   document.querySelector("[data-nav-home]").addEventListener("click", backToList);
 
-  // Enter để submit trong modal
   [["login-modal", doLogin], ["register-modal", doRegister], ["change-password-modal", doChangePassword]].forEach(([id, fn]) => {
     $(id).addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); fn(); } });
   });
 
-  // Đóng modal bằng nút ×, click nền ngoài, hoặc phím Esc
   document.querySelectorAll("[data-close-modal]").forEach(btn =>
     btn.addEventListener("click", () => closeModal(btn.dataset.closeModal))
   );
@@ -1491,9 +1484,8 @@ function bindEvents() {
     document.querySelectorAll(".modal-bg.show").forEach(m => closeModal(m.id));
   });
 
-  // Event delegation cho toàn bộ nội dung động
   $("content").addEventListener("click", e => {
-    if (e.target.closest("a")) return; // giữ nguyên hành vi link Quản lý / Trọng tài / Nhà tài trợ
+    if (e.target.closest("a")) return;
     const target = e.target.closest("[data-action]");
     if (!target) return;
     const action = target.dataset.action;
@@ -1510,7 +1502,6 @@ function bindEvents() {
     }
   });
 
-  // Tạm dừng polling khi ẩn tab & đồng bộ ngay khi mở lại
   document.addEventListener("visibilitychange", () => {
     if (!document.hidden && STATE.eid) pollMatchesOnce();
   });
