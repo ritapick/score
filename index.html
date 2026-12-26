@@ -366,10 +366,8 @@ function toast(msg) {
   clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove("show"), 2200);
 }
 
-// ✅✅✅ SỬA: sanitizeUser lấy toàn bộ fields từ data (bao gồm cả role nếu có)
 function sanitizeUser(u) {
   if (!u) return null;
-  // Không lưu password vào localStorage
   const safe = { id: u.id, username: u.username };
   if (u.role !== undefined) safe.role = u.role;
   return safe;
@@ -449,7 +447,7 @@ function isThirdPlaceMatch(m) {
   if (!m || m.group_id) return false;
   if (Number(m.round) === 5 || Number(m.bracket_slot) === 16) return true;
   const code = String(m.match_code || "").toUpperCase();
-  return /(^|[-_\s])(TP|TH3|HANG\s*3?|3RD|PT)([-_\s\d]|$)/.test(code);
+  return /(^|[-_\s])(TP|TH3|HANG\s*3?|3RD|PT|SB)([-_\s\d]|$)/.test(code);
 }
 
 function hasScoreToShow(status) {
@@ -687,14 +685,12 @@ function applyUI() {
   if (logged) $("user-chip").textContent = `👤 ${STATE.user.username} • ${isAdmin() ? "ADMIN" : "ORG"}`;
 }
 
-// ✅✅✅ SỬA: Dùng select("*") thay vì select("id,username,role") để tương thích mọi schema bảng
 async function doLogin() {
   const u = $("lu").value.trim().toLowerCase();
   const p = $("lp").value;
   if (!u || !p) { $("lmsg").textContent = "Vui lòng nhập đầy đủ."; return; }
   $("lmsg").textContent = "Đang đăng nhập...";
   try {
-    // ✅ Dùng select("*") để lấy toàn bộ columns, không phụ thuộc vào schema cụ thể
     const { data, error } = await sb.from("admin_users").select("*").eq("username", u).eq("password", p).maybeSingle();
     if (error) throw error;
     if (!data) { $("lmsg").textContent = "❌ Sai thông tin đăng nhập!"; return; }
@@ -738,7 +734,6 @@ async function doRegister() {
   if (p !== pc) { msg.textContent = "⚠️ Mật khẩu xác nhận không khớp."; return; }
   msg.textContent = "Đang kiểm tra...";
   try {
-    // ✅ Dùng select("*") cho nhất quán
     const { data: ex, error: exErr } = await sb.from("admin_users").select("*").eq("username", u).maybeSingle();
     if (exErr) throw exErr;
     if (ex) { showSuggestName(u); return; }
@@ -760,7 +755,6 @@ async function doChangePassword() {
   if (newP !== conf) { msg.textContent = "⚠️ Mật khẩu xác nhận không khớp."; return; }
   msg.textContent = "Đang kiểm tra...";
   try {
-    // ✅ Dùng select("*") cho nhất quán
     const { data, error } = await sb.from("admin_users").select("*").eq("id", STATE.user.id).eq("password", oldP).maybeSingle();
     if (error) throw error;
     if (!data) { msg.textContent = "❌ Mật khẩu hiện tại không đúng!"; return; }
@@ -1055,6 +1049,8 @@ function renderBracketMatchCard(m, codeOverride, isPlaceholder) {
   </div>`;
 }
 
+// ✅✅✅ SỬA: renderBracketTree — không render cột "Bán Kết" khi không có trận BK thật
+// (trường hợp 2 bảng có tranh hạng 3: chỉ có CK + TP, không có vòng bán kết)
 function renderBracketTree(tk, bk, ck, tp) {
   const roundCol = (cls, title, list, fallback) =>
     `<div class="bracket-round"><div class="bracket-header ${cls}">${title}</div><div class="bracket-matches-wrapper">${
@@ -1063,11 +1059,16 @@ function renderBracketTree(tk, bk, ck, tp) {
 
   let cols = "";
   if (tk.length) {
+    // Có Tứ Kết → luôn có cột Bán Kết (dù chưa có trận BK thì hiện placeholder)
     cols += roundCol("tk", "🎯 Tứ Kết", tk, "");
     cols += roundCol("bk", "🏅 Bán Kết", bk, renderBracketMatchCard(null, "Thắng TK1", true) + renderBracketMatchCard(null, "Thắng TK2", true));
-  } else {
-    cols += roundCol("bk", "🏅 Bán Kết", bk, renderBracketMatchCard(null, "Nhất bảng A", true) + renderBracketMatchCard(null, "Nhất bảng B", true));
+  } else if (bk.length) {
+    // Không có Tứ Kết nhưng có trận Bán Kết thật (vd 2 bảng không TP)
+    cols += roundCol("bk", "🏅 Bán Kết", bk, "");
   }
+  // ⛔ Nếu KHÔNG có tk và KHÔNG có bk (vd 2 bảng có TP) → BỎ cột Bán Kết,
+  //    chỉ render cột Tranh Hạng 3 + Chung Kết (đều là trận thật nên hiện đúng tên đội)
+
   if (tp.length) cols += roundCol("tp", "🥉 Tranh Hạng 3", tp, "");
   cols += roundCol("ck", "🏆 Chung Kết", ck, renderBracketMatchCard(null, "Thắng BK1", true));
 
