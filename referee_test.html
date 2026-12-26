@@ -283,10 +283,7 @@ function isMatchDisabled(match) {
 }
 
 /* =====================================================================
-   🔄 AUTO SYNC BRACKET (TƯƠNG TỰ TRANG ADMIN)
-   - Lan truyền đội thắng từ trận trước sang trận sau
-   - Tự động điền team_id cho các trận KO khi trận nguồn đã finished
-   - Chỉ cập nhật LOCAL DATA.matches, KHÔNG ghi DB
+   🔄 AUTO SYNC BRACKET
    ===================================================================== */
 
 function normalizeMatchStatus(match) {
@@ -342,6 +339,19 @@ function hasResult(m) {
     return false;
 }
 
+/* =====================================================================
+   ✅ HÀM MỚI: Kiểm tra TẤT CẢ trận của bảng đã FIN chưa
+   (Thay thế isGroupComplete cho mục đích hiển thị tên đội KO)
+   ===================================================================== */
+function isGroupAllFinished(gid) {
+    if (!gid) return false;
+    // Lấy tất cả trận của bảng này
+    var groupMatches = DATA.matches.filter(function(m) { return m && m.group_id === gid; });
+    if (groupMatches.length === 0) return false;
+    // Kiểm tra TẤT CẢ đều finished
+    return groupMatches.every(function(m) { return m.match_status === 'finished'; });
+}
+
 function resolveTeamId(match, isHome) {
     var teamId = isHome ? match.home_team_id : match.away_team_id;
     if (teamId) return teamId;
@@ -354,7 +364,8 @@ function resolveTeamId(match, isHome) {
         var pos = parseInt(groupMatch[1]);
         var groupCode = groupMatch[2].toUpperCase();
         var gid = getGroupIdByCode(groupCode);
-        if (gid && isGroupComplete(gid)) {
+        // ✅ CHỈ resolve khi TẤT CẢ trận của bảng đã FIN
+        if (gid && isGroupAllFinished(gid)) {
             var st = standings(gid);
             if (st.length >= pos && st[pos - 1]) return st[pos - 1].id;
         }
@@ -401,7 +412,8 @@ function getDynamicTeamName(match, isHome) {
         var pos = parseInt(groupMatch[1]);
         var groupCode = groupMatch[2].toUpperCase();
         var gid = getGroupIdByCode(groupCode);
-        if (gid && isGroupComplete(gid)) {
+        // ✅ CHỈ hiện tên đội khi TẤT CẢ trận của bảng đã FIN
+        if (gid && isGroupAllFinished(gid)) {
             var st = standings(gid);
             if (st.length >= pos && st[pos - 1]) return getMatchTeamName(st[pos - 1].id, posRef);
         }
@@ -434,48 +446,29 @@ function autoSelectOtherPlayer(team, selectedSlot) {
 }
 
 /* =====================================================================
-   🔄 HÀM MỚI: autoSyncBracket() - TƯƠNG TỰ TRANG ADMIN
-   Tự động lan truyền đội thắng qua các vòng KO (LOCAL ONLY)
+   🔄 HÀM autoSyncBracket()
    ===================================================================== */
 
 function autoSyncBracket() {
     if (!DATA.matches || DATA.matches.length === 0) return;
-    
     var changed = false;
-    
-    // Lặp nhiều lần để lan truyền qua nhiều cấp (V16→TK→BK→CK)
     for (var iter = 0; iter < 4; iter++) {
         var iterChanged = false;
-        
         DATA.matches.forEach(function(match) {
             if (!match) return;
-            
-            // Chỉ xử lý các trận KO (không có group_id)
             if (match.group_id) return;
-            
-            // Sync HOME team
             if (!match.home_team_id && match.home_bracket_position) {
                 var homeId = resolveTeamId(match, true);
-                if (homeId) {
-                    match.home_team_id = homeId;
-                    iterChanged = true;
-                }
+                if (homeId) { match.home_team_id = homeId; iterChanged = true; }
             }
-            
-            // Sync AWAY team
             if (!match.away_team_id && match.away_bracket_position) {
                 var awayId = resolveTeamId(match, false);
-                if (awayId) {
-                    match.away_team_id = awayId;
-                    iterChanged = true;
-                }
+                if (awayId) { match.away_team_id = awayId; iterChanged = true; }
             }
         });
-        
         if (!iterChanged) break;
         changed = true;
     }
-    
     if (changed) {
         console.log("[autoSyncBracket] ✅ Đã đồng bộ bracket local");
     }
@@ -604,9 +597,7 @@ async function loadMatches(){
       }else{DATA.groups=[];DATA.groupTeams=[]}
     }else{DATA.teams=[];DATA.players=[];DATA.stages=[];DATA.groups=[];DATA.groupTeams=[]}
 
-    // ✅ CHẠY AUTO SYNC BRACKET SAU KHI LOAD DATA
     autoSyncBracket();
-    
     renderMatchesByRound()
   }catch(e){console.error(e)}
 }
@@ -617,6 +608,7 @@ function teamsInG(gid){
   return DATA.teams.filter(function(t){return tids.indexOf(t.id)>=0})
 }
 
+// ✅ GIỮ NGUYÊN isGroupComplete cho standings (cần đủ số trận dự kiến)
 function isGroupComplete(gid){
   var t=teamsInG(gid);
   var exp=t.length*(t.length-1)/2;
@@ -990,7 +982,6 @@ async function finishMatch(){
       DATA.matches[idx].locked_at=null;
     }
     stopLockHeartbeat();
-    // ✅ Sau khi kết thúc, chạy autoSyncBracket để lan truyền đội thắng
     autoSyncBracket();
     await loadMatches();
     closeScoreModal();
@@ -1056,7 +1047,6 @@ function startRealtime(){
             match.match_status = normalizeMatchStatus(match);
             return match;
           });
-          // ✅ Chạy autoSyncBracket sau khi nhận data mới từ realtime
           autoSyncBracket();
           renderMatchesByRound();
           if(currentMatchId&&currentMatchData){
