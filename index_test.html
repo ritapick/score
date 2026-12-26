@@ -78,8 +78,6 @@ td.diff{font-family:monospace;font-weight:700}
 td.diff.pos{color:var(--li)}
 td.diff.neg{color:var(--rd)}
 td.pf{font-family:monospace;color:var(--cy)}
-
-/* ✅ DANH SÁCH ĐỘI (khi chưa có bảng đấu) */
 .team-list-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:10px;margin-bottom:14px}
 .team-card{background:var(--sf2);border:1px solid var(--ln);border-radius:10px;padding:12px;transition:.2s}
 .team-card:hover{border-color:var(--cy)}
@@ -93,7 +91,6 @@ td.pf{font-family:monospace;color:var(--cy)}
 .player-name{color:var(--tx);font-weight:600;flex:1;word-break:break-word}
 .player-position{color:var(--or);font-size:10px;font-weight:700;padding:1px 6px;background:rgba(251,146,60,.15);border-radius:4px;white-space:nowrap}
 .no-players{color:var(--mu);font-size:11px;text-align:center;padding:8px;font-style:italic}
-
 .match-list{display:flex;flex-direction:column;gap:6px}
 .match-item{background:var(--sf2);border:1px solid var(--ln);border-radius:8px;padding:8px;display:flex;flex-direction:column;gap:4px;transition:.2s;cursor:pointer}
 .match-item:hover{border-color:var(--cy)}
@@ -369,9 +366,13 @@ function toast(msg) {
   clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove("show"), 2200);
 }
 
+// ✅✅✅ SỬA: sanitizeUser lấy toàn bộ fields từ data (bao gồm cả role nếu có)
 function sanitizeUser(u) {
   if (!u) return null;
-  return { id: u.id, username: u.username, role: u.role || null };
+  // Không lưu password vào localStorage
+  const safe = { id: u.id, username: u.username };
+  if (u.role !== undefined) safe.role = u.role;
+  return safe;
 }
 
 const isAdmin = () => !!STATE.user && String(STATE.user.username || "").toLowerCase() === "admin";
@@ -686,20 +687,22 @@ function applyUI() {
   if (logged) $("user-chip").textContent = `👤 ${STATE.user.username} • ${isAdmin() ? "ADMIN" : "ORG"}`;
 }
 
+// ✅✅✅ SỬA: Dùng select("*") thay vì select("id,username,role") để tương thích mọi schema bảng
 async function doLogin() {
   const u = $("lu").value.trim().toLowerCase();
   const p = $("lp").value;
   if (!u || !p) { $("lmsg").textContent = "Vui lòng nhập đầy đủ."; return; }
   $("lmsg").textContent = "Đang đăng nhập...";
   try {
-    const { data, error } = await sb.from("admin_users").select("id,username,role").eq("username", u).eq("password", p).maybeSingle();
+    // ✅ Dùng select("*") để lấy toàn bộ columns, không phụ thuộc vào schema cụ thể
+    const { data, error } = await sb.from("admin_users").select("*").eq("username", u).eq("password", p).maybeSingle();
     if (error) throw error;
     if (!data) { $("lmsg").textContent = "❌ Sai thông tin đăng nhập!"; return; }
     STATE.user = sanitizeUser(data);
     localStorage.setItem("pb_admin", JSON.stringify(STATE.user));
     closeModal("login-modal"); applyUI(); render();
     toast(`✅ Xin chào ${STATE.user.username}`);
-  } catch (e) { $("lmsg").textContent = "❌ " + e.message; }
+  } catch (e) { $("lmsg").textContent = "❌ " + (e.message || "Lỗi kết nối"); }
 }
 
 function doLogout() {
@@ -735,16 +738,17 @@ async function doRegister() {
   if (p !== pc) { msg.textContent = "⚠️ Mật khẩu xác nhận không khớp."; return; }
   msg.textContent = "Đang kiểm tra...";
   try {
-    const { data: ex, error: exErr } = await sb.from("admin_users").select("id").eq("username", u).maybeSingle();
+    // ✅ Dùng select("*") cho nhất quán
+    const { data: ex, error: exErr } = await sb.from("admin_users").select("*").eq("username", u).maybeSingle();
     if (exErr) throw exErr;
     if (ex) { showSuggestName(u); return; }
-    const { data, error } = await sb.from("admin_users").insert({ username: u, password: p }).select("id,username,role").maybeSingle();
+    const { data, error } = await sb.from("admin_users").insert({ username: u, password: p }).select("*").maybeSingle();
     if (error) { if (error.code === "23505") { showSuggestName(u); return; } throw error; }
     STATE.user = sanitizeUser(data);
     localStorage.setItem("pb_admin", JSON.stringify(STATE.user));
     closeModal("register-modal"); applyUI(); render();
     toast(`✅ Chào mừng ${STATE.user.username}!`);
-  } catch (e) { msg.className = "msg"; msg.textContent = "❌ " + e.message; }
+  } catch (e) { msg.className = "msg"; msg.textContent = "❌ " + (e.message || "Lỗi kết nối"); }
 }
 
 async function doChangePassword() {
@@ -756,14 +760,15 @@ async function doChangePassword() {
   if (newP !== conf) { msg.textContent = "⚠️ Mật khẩu xác nhận không khớp."; return; }
   msg.textContent = "Đang kiểm tra...";
   try {
-    const { data, error } = await sb.from("admin_users").select("id").eq("id", STATE.user.id).eq("password", oldP).maybeSingle();
+    // ✅ Dùng select("*") cho nhất quán
+    const { data, error } = await sb.from("admin_users").select("*").eq("id", STATE.user.id).eq("password", oldP).maybeSingle();
     if (error) throw error;
     if (!data) { msg.textContent = "❌ Mật khẩu hiện tại không đúng!"; return; }
     const { error: uErr } = await sb.from("admin_users").update({ password: newP }).eq("id", STATE.user.id);
     if (uErr) throw uErr;
     closeModal("change-password-modal");
     toast("✅ Đổi mật khẩu thành công!");
-  } catch (e) { msg.textContent = "❌ Lỗi: " + e.message; }
+  } catch (e) { msg.textContent = "❌ Lỗi: " + (e.message || "Lỗi kết nối"); }
 }
 
 function checkTournamentStatus(tMatches) {
@@ -1098,7 +1103,6 @@ function renderFinalStandings(ckMatch, bkMatches, tpMatch) {
     <div class="group-card podium-card"><table><tbody>${rows}</tbody></table></div>`;
 }
 
-// ✅✅✅ DANH SÁCH ĐỘI (khi chưa có bảng đấu)
 function renderTeamsList() {
   if (!STATE.teams.length) {
     return '<div class="empty-state"><div class="icon">👥</div><p>Chưa có đội nào tham gia</p></div>';
@@ -1160,12 +1164,10 @@ function renderTournamentList() {
 }
 
 function renderEventDetail() {
-  // ✅✅✅ KHI CHƯA CÓ BẢNG ĐẤU → hiển thị danh sách đội
   if (!STATE.gStage) {
     return renderTeamsList();
   }
 
-  // Khi có bảng đấu → hiển thị giao diện như cũ
   const groups = getGroupStageGroups();
   const numGroups = groups.length;
 
