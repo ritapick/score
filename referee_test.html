@@ -127,6 +127,8 @@ main{max-width:600px;margin:0 auto;padding:8px;padding-bottom:max(40px,env(safe-
 .dice-display{font-size:80px;font-weight:900;color:var(--tx);margin:12px 0;height:110px;display:flex;align-items:center;justify-content:center;background:var(--sf2);border-radius:16px;border:3px solid var(--ln);transition:transform .25s,border-color .25s}
 .dice-display.rolling{color:var(--or);border-color:var(--or);animation:diceShake .18s infinite alternate}
 .dice-display.boom{font-size:96px;color:#fff;background:linear-gradient(135deg,var(--li),#059669);border-color:var(--li);text-shadow:0 4px 15px rgba(163,230,53,.6);transform:scale(1.1);animation:boomPop .55s cubic-bezier(.175,.885,.32,1.275) forwards}
+.dice-meta{font-size:12px;color:var(--mu);margin:-6px 0 14px;min-height:18px}
+.dice-meta strong{color:var(--or)}
 @keyframes diceShake{from{transform:rotate(-3deg)}to{transform:rotate(3deg)}}
 @keyframes boomPop{0%{transform:scale(.5);opacity:.5}60%{transform:scale(1.2)}100%{transform:scale(1.1);opacity:1}}
 .dice-btn-main{width:100%;padding:15px;font-size:17px;font-weight:900;border-radius:12px;border:none;cursor:pointer;transition:.15s;display:flex;align-items:center;justify-content:center;gap:8px;background:linear-gradient(135deg,var(--or),var(--pk));color:#fff;box-shadow:0 4px 15px rgba(233,69,96,.4);margin-top:8px}
@@ -318,13 +320,14 @@ main{max-width:600px;margin:0 auto;padding:8px;padding-bottom:max(40px,env(safe-
 <div id="dice-modal" class="modal-bg" data-backdrop-close="true">
   <div class="modal">
     <div class="modal-header">
-      <h3>🎲 Chọn Quyền Ưu Tiên</h3>
+      <h3>🎲 Chọn Quyền Ưu Tiên (1–9)</h3>
       <button type="button" class="modal-close" aria-label="Đóng" onclick="closeDiceModal()">×</button>
     </div>
     <div style="text-align:center;padding:8px">
-      <div id="dice-status-text" style="font-size:14px;font-weight:700;color:var(--mu);margin-bottom:8px;min-height:20px">Sẵn sàng quay số</div>
+      <div id="dice-status-text" style="font-size:14px;font-weight:700;color:var(--mu);margin-bottom:8px;min-height:20px">Sẵn sàng quay số (1–9)</div>
       <div class="dice-display" id="dice-main-display">?</div>
-      <div id="dice-main-result" style="font-size:16px;font-weight:800;color:var(--tx);margin:8px 0 16px;min-height:24px"></div>
+      <div id="dice-main-result" style="font-size:16px;font-weight:800;color:var(--tx);margin:8px 0 12px;min-height:24px"></div>
+      <div id="dice-meta" class="dice-meta">Dải 1–9 • Không trùng 2 lần quay liên tiếp</div>
       <button type="button" class="dice-btn-main" id="dice-main-btn" onclick="rollDice()">🎲 QUAY SỐ</button>
     </div>
     <div class="modal-actions" style="margin-top:16px;grid-template-columns:1fr">
@@ -350,6 +353,8 @@ const KO_TITLES = {
   h3: "🥉 Tranh hạng 3", ck: "🏆 Chung kết", other: "Khác"
 };
 const TIMEOUT_LIMIT_MS = 60000;
+const DICE_MIN = 1;
+const DICE_MAX = 9;
 
 let sb = null;
 try {
@@ -382,6 +387,7 @@ let timeoutInterval = null;
 let timeoutRunning = false;
 let timeoutWarned = false;
 
+let lastDiceResult = null;
 let diceRollInterval = null;
 let diceRollTimeout = null;
 let toastTimer = null;
@@ -1430,8 +1436,24 @@ function updateTimeoutDisplay() {
 }
 
 /* =====================================================================
-   FAIRPLAY & QUAY SỐ (DẢI 1–6 NHẤT QUÁN)
+   FAIRPLAY & QUAY SỐ (DẢI 1–9, LOẠI TRỪ SỐ LẦN KẾ TRƯỚC)
    ===================================================================== */
+function pickDiceNumber(excludeNum) {
+  const pool = [];
+  for (let n = DICE_MIN; n <= DICE_MAX; n++) {
+    if (n !== excludeNum) pool.push(n);
+  }
+  return pool[Math.floor(Math.random() * pool.length)];
+}
+
+function updateDiceMeta() {
+  const meta = el("dice-meta");
+  if (!meta) return;
+  meta.innerHTML = lastDiceResult === null
+    ? `Dải ${DICE_MIN}–${DICE_MAX} • Không trùng 2 lần quay liên tiếp`
+    : `Lần quay trước: <strong>${lastDiceResult}</strong> • Lần sau tự động bỏ số ${lastDiceResult}`;
+}
+
 function openDiceModal() {
   if (!currentMatchData) return;
   el("fairplay-modal").classList.add("show");
@@ -1442,7 +1464,8 @@ function closeFairplayModal() {
   el("dice-main-display").textContent = "?";
   el("dice-main-display").className = "dice-display";
   el("dice-main-result").textContent = "";
-  el("dice-status-text").textContent = "Sẵn sàng quay số";
+  el("dice-status-text").textContent = `Sẵn sàng quay số (${DICE_MIN}–${DICE_MAX})`;
+  updateDiceMeta();
   const btn = el("dice-main-btn");
   btn.disabled = false;
   btn.textContent = "🎲 QUAY SỐ";
@@ -1462,24 +1485,38 @@ function rollDice() {
   const btnEl = el("dice-main-btn");
   const resultEl = el("dice-main-result");
   const statusEl = el("dice-status-text");
+  const metaEl = el("dice-meta");
+  const prevRoll = lastDiceResult;
 
   btnEl.disabled = true;
   btnEl.textContent = "⏳ Đang quay...";
   displayEl.className = "dice-display rolling";
-  statusEl.textContent = "Đang quay ngẫu nhiên...";
+  statusEl.textContent = prevRoll === null
+    ? `Đang quay ngẫu nhiên (${DICE_MIN}–${DICE_MAX})...`
+    : `Đang quay (bỏ số ${prevRoll})...`;
   resultEl.textContent = "";
+  if (metaEl) {
+    metaEl.innerHTML = prevRoll === null
+      ? `Dải ${DICE_MIN}–${DICE_MAX} • Không trùng 2 lần quay liên tiếp`
+      : `Đã loại trừ số lần trước: <strong>${prevRoll}</strong>`;
+  }
 
+  let lastFrame = null;
   diceRollInterval = setInterval(() => {
-    displayEl.textContent = Math.floor(Math.random() * 6) + 1;
+    const next = pickDiceNumber(lastFrame);
+    lastFrame = next;
+    displayEl.textContent = next;
   }, 60);
 
   diceRollTimeout = setTimeout(() => {
     clearDiceTimers();
-    const finalRoll = Math.floor(Math.random() * 6) + 1;
+    const finalRoll = pickDiceNumber(prevRoll);
+    lastDiceResult = finalRoll;
     displayEl.textContent = finalRoll;
     displayEl.className = "dice-display boom";
     statusEl.textContent = "🎉 KẾT QUẢ";
-    resultEl.textContent = "Số điểm may mắn: " + finalRoll;
+    resultEl.textContent = `Số điểm may mắn: ${finalRoll}`;
+    updateDiceMeta();
     btnEl.disabled = false;
     btnEl.textContent = "🎲 QUAY LẠI";
     vibrate(60);
