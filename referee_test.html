@@ -183,6 +183,8 @@ var diceRollInterval = null, diceRollTimeout = null;
 var lockHeartbeatInterval = null;
 var LOCK_EXPIRY_MS = 30000;
 var LOCK_HEARTBEAT_MS = 10000;
+var bracketSyncChannel = null; // ✅ Channel realtime cho bracket sync
+var isSyncingBracket = false;  // ✅ Flag chống sync đệ quy
 
 function el(id){return document.getElementById(id)}
 function esc(s){return String(s==null?"":s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;")}
@@ -314,13 +316,12 @@ function isAllGroupsFinished(eventId) {
 }
 
 /**
- * ✅ LOGIC MỚI: Trọng tài TỰ TÍNH, ghi đè kết quả admin
- * - bracket_position có dạng mã chuẩn (1A-4D, Thắng/Thua TKx/BKx/V16x) → TỰ TÍNH, ghi đè
- * - bracket_position không có dạng mã (null/TBD/TBA/giá trị khác) → admin nhập thủ công, dùng team_id DB
+ * Resolve team_id cho 1 ô của trận KO.
+ * - bracket_position có dạng mã chuẩn → TỰ TÍNH (ghi đè DB)
+ * - bracket_position không có dạng mã → dùng team_id DB (admin thủ công)
  */
 function resolveTeamId(match, isHome) {
     if (!match) return null;
-    // Trận bảng: dùng team_id DB
     if (match.group_id) return isHome ? match.home_team_id : match.away_team_id;
 
     var posRef = isHome ? match.home_bracket_position : match.away_bracket_position;
@@ -374,14 +375,8 @@ function getLoserOfMatch(m) {
     return null;
 }
 
-/**
- * ✅ LOGIC MỚI: Lấy tên đội hiển thị
- * - bracket_position có dạng mã → gate + TỰ TÍNH
- * - bracket_position không có dạng mã → dùng team_id DB (admin thủ công)
- */
 function getDynamicTeamName(match, isHome) {
     if (!match) return "TBD";
-    // Trận bảng: dùng team_id DB
     if (match.group_id) {
         var tid = isHome ? match.home_team_id : match.away_team_id;
         return tid ? getMatchTeamName(tid) : "TBD";
@@ -409,7 +404,7 @@ function getDynamicTeamName(match, isHome) {
         return id ? getMatchTeamName(id, posStr) : posStr;
     }
 
-    // 3. Không có mã bracket (admin nhập thủ công): dùng team_id DB
+    // 3. Không có mã bracket (admin thủ công): dùng team_id DB
     var dbTeamId = isHome ? match.home_team_id : match.away_team_id;
     if (dbTeamId) return getMatchTeamName(dbTeamId, posStr);
     if (!posStr || posStr === "TBD") return "TBD";
@@ -434,45 +429,79 @@ function autoSelectOtherPlayer(team, selectedSlot) {
 }
 
 /**
- * ✅ autoSyncBracket: GHI ĐÈ team_id DB khi bracket_position có dạng mã
- * - bracket_position có dạng mã → tự tính và ghi đè (dù DB đã có team_id)
- * - bracket_position không có dạng mã → giữ nguyên team_id DB (admin thủ công)
+ * ✅ TỰ ĐỘNG SYNC BRACKET - GHI team_id VÀO DB
+ * Chỉ ghi khi bracket_position có dạng mã chuẩn (hệ thống tạo)
+ * Không ghi khi admin nhập thủ công (bracket_position không có dạng mã)
  */
-function autoSyncBracket() {
-    if (!DATA.matches || DATA.matches.length === 0) return;
-    var changed = false;
-    for (var iter = 0; iter < 4; iter++) {
-        var iterChanged = false;
-        DATA.matches.forEach(function(match) {
-            if (!match || match.group_id) return;
+async function syncBracketToDatabase() {
+    if (isSyncingBracket) return; // chống đệ quy
+    var eid = el("event-filter").value;
+    if (!eid || !sb) return;
+    
+    isSyncingBracket = true;
+    try {
+        // Lấy tất cả trận của event
+        var { data: matches, error } = await sb.from("matches")
+            .select("*")
+            .eq("event_id", eid)
+            .order("match_seq");
+        if (error || !matches) return;
+        
+        // Cập nhật DATA.matches để resolveTeamId hoạt động đúng
+        DATA.matches = matches.map(function(m) {
+            m.match_status = normalizeMatchStatus(m);
+            return m;
+        });
+        
+        // Chỉ xử lý trận KO (không có group_id)
+        var koMatches = DATA.matches.filter(function(m) { return !m.group_id; });
+        var updates = [];
+        
+        for (var i = 0; i < koMatches.length; i++) {
+            var m = koMatches[i];
+            // Bỏ qua trận đã finished (không cần sync)
+            if (m.match_status === 'finished' || m.match_status === 'completed') continue;
             
-            var homePosStr = match.home_bracket_position ? String(match.home_bracket_position).trim() : "";
-            var awayPosStr = match.away_bracket_position ? String(match.away_bracket_position).trim() : "";
+            var homePosStr = m.home_bracket_position ? String(m.home_bracket_position).trim() : "";
+            var awayPosStr = m.away_bracket_position ? String(m.away_bracket_position).trim() : "";
             
-            // Kiểm tra bracket_position có dạng mã không
+            // Chỉ sync khi bracket_position có dạng mã chuẩn
             var homeHasCode = /^([1234]\s*[A-D]|th[aă]ng|thua)/i.test(homePosStr);
             var awayHasCode = /^([1234]\s*[A-D]|th[aă]ng|thua)/i.test(awayPosStr);
             
-            // Chỉ ghi đè khi bracket_position có dạng mã
-            if (homeHasCode && match.home_bracket_position) {
-                var homeId = resolveTeamId(match, true);
-                if (homeId !== match.home_team_id) {
-                    match.home_team_id = homeId;
-                    iterChanged = true;
+            if (homeHasCode) {
+                var newHomeId = resolveTeamId(m, true);
+                if (newHomeId && newHomeId !== m.home_team_id) {
+                    updates.push({ id: m.id, home_team_id: newHomeId });
+                    m.home_team_id = newHomeId; // cập nhật local ngay
                 }
             }
-            if (awayHasCode && match.away_bracket_position) {
-                var awayId = resolveTeamId(match, false);
-                if (awayId !== match.away_team_id) {
-                    match.away_team_id = awayId;
-                    iterChanged = true;
+            if (awayHasCode) {
+                var newAwayId = resolveTeamId(m, false);
+                if (newAwayId && newAwayId !== m.away_team_id) {
+                    updates.push({ id: m.id, away_team_id: newAwayId });
+                    m.away_team_id = newAwayId; // cập nhật local ngay
                 }
             }
-        });
-        if (!iterChanged) break;
-        changed = true;
+        }
+        
+        // Ghi tất cả cập nhật vào DB (batch)
+        if (updates.length > 0) {
+            console.log("[syncBracket] 🔄 Đang ghi " + updates.length + " cập nhật team_id vào DB");
+            for (var j = 0; j < updates.length; j++) {
+                var u = updates[j];
+                var patch = {};
+                if (u.home_team_id !== undefined) patch.home_team_id = u.home_team_id;
+                if (u.away_team_id !== undefined) patch.away_team_id = u.away_team_id;
+                await sb.from("matches").update(patch).eq("id", u.id);
+            }
+            console.log("[syncBracket] ✅ Đã ghi team_id vào DB");
+        }
+    } catch(e) {
+        console.error("[syncBracket] ❌ Lỗi:", e);
+    } finally {
+        isSyncingBracket = false;
     }
-    if (changed) console.log("[autoSyncBracket] ✅ Đã đồng bộ bracket local (ghi đè kết quả admin)");
 }
 
 function openLogin(){el("login-modal").classList.add("show");el("lmsg").textContent=""}
@@ -492,6 +521,7 @@ async function doLogin(){
 }
 function doLogout(){
   if (currentMatchId) releaseLock(currentMatchId);
+  stopBracketSyncChannel();
   CURRENT_USER=null;sessionStorage.removeItem('pb_admin');stopRealtime();stopLockHeartbeat();applyUI();
   el("matches-container").innerHTML='<div style="text-align:center;padding:30px 10px;color:var(--mu)"><p>Vui lòng đăng nhập</p></div>';
   toast("👋 Đã đăng xuất")
@@ -588,8 +618,13 @@ async function loadMatches(){
         }else{DATA.groups=[];DATA.groupTeams=[]}
       }else{DATA.groups=[];DATA.groupTeams=[]}
     }else{DATA.teams=[];DATA.players=[];DATA.stages=[];DATA.groups=[];DATA.groupTeams=[]}
-    autoSyncBracket();
-    renderMatchesByRound()
+    
+    // ✅ TỰ ĐỘNG SYNC BRACKET SAU KHI LOAD DATA
+    await syncBracketToDatabase();
+    renderMatchesByRound();
+    
+    // ✅ SUBSCRIBE REALTIME BRACKET SYNC
+    startBracketSyncChannel(eid);
   }catch(e){console.error(e)}
 }
 function teamsInG(gid){
@@ -913,7 +948,8 @@ async function finishMatch(){
     var idx=DATA.matches.findIndex(x=>x.id===currentMatchId);
     if(idx!==-1){DATA.matches[idx].home_score=h;DATA.matches[idx].away_score=a;DATA.matches[idx].match_status='finished';DATA.matches[idx].locked_by_user_id=null;DATA.matches[idx].locked_at=null;}
     stopLockHeartbeat();
-    autoSyncBracket();
+    // ✅ Sau khi kết thúc, sync bracket để lan truyền đội thắng
+    await syncBracketToDatabase();
     await loadMatches();
     closeScoreModal();
     toast("🏁 Đã kết thúc trận");
@@ -954,40 +990,133 @@ function rollDice(){
     toast("🎲 Kết quả: "+finalRoll+" điểm");
   },2000);
 }
+
+/* =====================================================================
+   ✅ REALTIME BRACKET SYNC CHANNEL
+   Lắng nghe thay đổi từ DB và tự động sync bracket
+   ===================================================================== */
+function stopBracketSyncChannel() {
+    if (bracketSyncChannel) {
+        try { sb.removeChannel(bracketSyncChannel); } catch(_) {}
+        bracketSyncChannel = null;
+    }
+}
+
+function startBracketSyncChannel(eid) {
+    stopBracketSyncChannel();
+    if (!eid || !sb) return;
+    
+    try {
+        bracketSyncChannel = sb
+            .channel('bracket-sync-' + eid)
+            .on('postgres_changes', {
+                event: 'UPDATE',
+                schema: 'public',
+                table: 'matches',
+                filter: 'event_id=eq.' + eid
+            }, async function(payload) {
+                // Khi có trận mới FIN → sync lại bracket
+                var newStatus = payload.new && payload.new.match_status;
+                if (newStatus === 'finished' || newStatus === 'completed') {
+                    console.log("[bracket-sync] 🔄 Trận " + payload.new.id + " vừa FIN, đang sync bracket...");
+                    await syncBracketToDatabase();
+                    // Reload data để cập nhật UI
+                    await loadMatches();
+                }
+            })
+            .subscribe(function(status) {
+                if (status === 'SUBSCRIBED') {
+                    console.log("[bracket-sync] ✅ Đã subscribe realtime bracket sync");
+                }
+            });
+    } catch(e) {
+        console.error("[bracket-sync] ❌ Lỗi subscribe:", e);
+    }
+}
+
 function startRealtime(){
   stopRealtime();
-  realtimeInterval=setInterval(async function(){
-    var tid=el("tournament-filter").value;
-    if(!tid)return;
-    try{
-      var query=sb.from("matches").select("*").eq("tournament_id",tid);
-      var eid=el("event-filter").value;
-      if(eid)query=query.eq("event_id",eid);
-      var m=await query.order("match_seq");
-      if(m.data){
-        var changed=false;
-        for(var i=0;i<m.data.length;i++){
-          var old=DATA.matches.find(function(x){return x&&x.id===m.data[i].id});
-          if(!old||old.home_score!==m.data[i].home_score||old.away_score!==m.data[i].away_score||old.match_status!==m.data[i].match_status||old.home_team_id!==m.data[i].home_team_id||old.away_team_id!==m.data[i].away_team_id||old.locked_by_user_id!==m.data[i].locked_by_user_id){changed=true;break}
-        }
-        if(changed){
-          DATA.matches=(m.data||[]).slice().map(function(match){ match.match_status = normalizeMatchStatus(match); return match; });
-          autoSyncBracket();
-          renderMatchesByRound();
-          if(currentMatchId&&currentMatchData){
-            var cm=DATA.matches.find(function(x){return x&&x.id===currentMatchId});
-            if(cm){currentMatchData.home_score=cm.home_score;currentMatchData.away_score=cm.away_score;currentMatchData.match_status=cm.match_status;el("modal-home-score").textContent=cm.home_score||0;el("modal-away-score").textContent=cm.away_score||0;updateTopScoreDisplay()}
-          }
-        }
-      }
-    }catch(e){console.warn("Realtime error:",e)}
-  },3000);
+  var tid=el("tournament-filter").value;
+  if (!tid || !sb) return;
+
+  try {
+    realtimeChannel = sb
+      .channel('ref-matches-' + tid)
+      .on("postgres_changes", {
+        event: "*",
+        schema: "public",
+        table: "matches",
+        filter: 'tournament_id=eq.' + tid
+      }, function() {
+        pollMatchesOnce();
+      })
+      .subscribe(function(status) {
+        realtimeConnected = status === "SUBSCRIBED";
+        schedulePolling();
+      });
+  } catch (e) {
+    realtimeConnected = false;
+  }
+  schedulePolling();
 }
-function stopRealtime(){if(realtimeInterval){clearInterval(realtimeInterval);realtimeInterval=null}}
+function stopRealtime(){
+  if(realtimeInterval){clearInterval(realtimeInterval);realtimeInterval=null}
+  realtimeConnected=false;
+  if(realtimeChannel && sb){
+    try{sb.removeChannel(realtimeChannel)}catch(_){}
+    realtimeChannel=null;
+  }
+}
+var realtimeChannel = null;
+var realtimeConnected = false;
+function schedulePolling() {
+  if (realtimeInterval) { clearInterval(realtimeInterval); realtimeInterval = null; }
+  var delay = realtimeConnected ? 15000 : 4000;
+  realtimeInterval = setInterval(pollMatchesOnce, delay);
+}
+async function pollMatchesOnce() {
+  var tid = el("tournament-filter").value;
+  if (!tid || !sb || document.hidden) return;
+  try {
+    var query = sb.from("matches").select("*").eq("tournament_id", tid);
+    var eid = el("event-filter").value;
+    if (eid) query = query.eq("event_id", eid);
+    var { data, error } = await query.order("match_seq");
+    if (error || !data) return;
+    
+    var changed = false;
+    for (var i = 0; i < data.length; i++) {
+      var old = DATA.matches.find(function(x){return x&&x.id===data[i].id});
+      if (!old || old.home_score !== data[i].home_score || old.away_score !== data[i].away_score || 
+          old.match_status !== data[i].match_status || old.home_team_id !== data[i].home_team_id || 
+          old.away_team_id !== data[i].away_team_id) {
+        changed = true; break;
+      }
+    }
+    if (!changed) return;
+    
+    DATA.matches = data.map(function(match){ match.match_status = normalizeMatchStatus(match); return match; });
+    renderMatchesByRound();
+    
+    if(currentMatchId && currentMatchData){
+      var cm = DATA.matches.find(function(x){return x&&x.id===currentMatchId});
+      if(cm){
+        currentMatchData.home_score=cm.home_score;
+        currentMatchData.away_score=cm.away_score;
+        currentMatchData.match_status=cm.match_status;
+        el("modal-home-score").textContent=cm.home_score||0;
+        el("modal-away-score").textContent=cm.away_score||0;
+        updateTopScoreDisplay();
+      }
+    }
+  } catch(e) { console.warn("Poll error:", e); }
+}
+
 window.addEventListener('beforeunload', function() {
   if (currentMatchId && CURRENT_USER) {
     sb.from("matches").update({ locked_by_user_id: null, locked_at: null }).eq("id", currentMatchId).eq("locked_by_user_id", CURRENT_USER.id);
   }
+  stopBracketSyncChannel();
 });
 (async function init(){
   try{
