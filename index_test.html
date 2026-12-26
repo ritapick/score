@@ -546,6 +546,86 @@ function resolveSlotTeamId(pos) {
   return isLoser ? getLoserId(feeder) : getWinnerId(feeder);
 }
 
+// ✅✅✅ AUTO SYNC BRACKET: tự động cập nhật DB khi standings thay đổi (3 bảng)
+// Logic tương tự trang admin: resolve "3-1", "3-2" → tính top 2 hạng 3 → gán team_id cho trận TK
+async function autoSyncBracket() {
+  const groups = getGroupStageGroups();
+  if (groups.length !== 3) return; // chỉ áp dụng cho 3 bảng
+  if (!STATE.allGroupsDone) return; // chỉ sync khi tất cả bảng đã FIN
+
+  // Tìm các trận TK có bracket_position chứa "3-1" hoặc "3-2"
+  const tkMatches = STATE.matches.filter(m =>
+    !m.group_id &&
+    Number(m.round) === 2 &&
+    !isThirdPlaceMatch(m) &&
+    (String(m.home_bracket_position || "").includes("3-") ||
+     String(m.away_bracket_position || "").includes("3-"))
+  );
+  if (!tkMatches.length) return;
+
+  // Tính top 2 hạng 3 (giống logic trong rebuildDerivedCache)
+  const thirdPlaces = [];
+  for (const g of groups) {
+    const st = STATE.groupStandings.get(g.id) || [];
+    if (st.length >= 3) {
+      thirdPlaces.push({
+        groupCode: g.code,
+        teamId: st[2].id,
+        stats: { w: st[2].w, pf: st[2].pf, pa: st[2].pa }
+      });
+    }
+  }
+  if (thirdPlaces.length < 2) return;
+
+  thirdPlaces.sort((a, b) => {
+    if (b.stats.w !== a.stats.w) return b.stats.w - a.stats.w;
+    const da = a.stats.pf - a.stats.pa, db = b.stats.pf - b.stats.pa;
+    if (db !== da) return db - da;
+    return b.stats.pf - a.stats.pf;
+  });
+  const top2Third = thirdPlaces.slice(0, 2);
+
+  // Map "3-1" → top2Third[0], "3-2" → top2Third[1]
+  const thirdPosMap = new Map();
+  top2Third.forEach((item, idx) => {
+    thirdPosMap.set(`3${idx + 1}`, item.teamId);
+  });
+
+  // Cập nhật DB cho các trận TK có vị trí "3-1"/"3-2"
+  const updates = [];
+  for (const m of tkMatches) {
+    const homePos = String(m.home_bracket_position || "").trim().toUpperCase();
+    const awayPos = String(m.away_bracket_position || "").trim().toUpperCase();
+    const newHomeId = thirdPosMap.get(homePos) || m.home_team_id;
+    const newAwayId = thirdPosMap.get(awayPos) || m.away_team_id;
+
+    if (newHomeId !== m.home_team_id || newAwayId !== m.away_team_id) {
+      updates.push(
+        sb.from("matches")
+          .update({ home_team_id: newHomeId, away_team_id: newAwayId })
+          .eq("id", m.id)
+      );
+    }
+  }
+
+  if (updates.length) {
+    try {
+      await Promise.all(updates);
+      console.log(`[autoSyncBracket] Đã cập nhật ${updates.length} trận TK với top 2 hạng 3`);
+      // Reload matches để cập nhật STATE
+      const { data } = await sb.from("matches").select("*").eq("event_id", STATE.eid).order("match_seq");
+      if (data) {
+        STATE.matches = data;
+        rebuildDerivedCache();
+        render();
+        toast("✅ Đã tự động cập nhật đội vào Tứ Kết");
+      }
+    } catch (e) {
+      console.warn("[autoSyncBracket] Lỗi cập nhật DB:", e);
+    }
+  }
+}
+
 function rebuildDerivedCache() {
   STATE.teamsById = new Map(STATE.teams.map(t => [t.id, t]));
   STATE.playersById = new Map(STATE.players.map(p => [p.id, p]));
@@ -598,6 +678,11 @@ function rebuildDerivedCache() {
     if (!pos) return null;
     const up = String(pos).trim().toUpperCase();
     if (/^\d+[A-Z]$/.test(up)) return posToTeam.get(up) || null;
+    // ✅ Resolve "3-1", "3-2" cho hạng 3 (3 bảng)
+    if (/^3-[12]$/.test(up) && groups.length === 3 && STATE.allGroupsDone) {
+      const idx = parseInt(up.split("-")[1], 10) - 1;
+      if (thirdPlaces[idx]) return thirdPlaces[idx].stats.id;
+    }
     return resolveSlotTeamId(pos);
   };
 
@@ -868,6 +953,8 @@ async function loadEventDetail(eid) {
   STATE.matches = matchRes.data || [];
   rebuildDerivedCache();
   render();
+  // ✅ Auto sync bracket sau khi load xong (3 bảng)
+  await autoSyncBracket();
   startRealtime();
 }
 
@@ -928,6 +1015,7 @@ async function pollMatchesOnce() {
     const oldMap = new Map(STATE.matches.map(m => [m.id, m]));
     let changed = data.length !== STATE.matches.length;
     let openMatchChanged = false;
+    let groupMatchChanged = false;
 
     for (const m of data) {
       const old = oldMap.get(m.id);
@@ -940,6 +1028,7 @@ async function pollMatchesOnce() {
       if (diff) {
         changed = true;
         if (currentTimelineMatchId && String(m.id) === String(currentTimelineMatchId)) openMatchChanged = true;
+        if (m.group_id) groupMatchChanged = true;
       }
     }
     if (!changed) return;
@@ -949,6 +1038,11 @@ async function pollMatchesOnce() {
     STATE.matches = data;
     rebuildDerivedCache();
     const newSig = getFinishedStateSignature(STATE.matches);
+
+    // ✅ Auto sync bracket khi có trận vòng bảng thay đổi (3 bảng)
+    if (groupMatchChanged && getGroupStageGroups().length === 3) {
+      await autoSyncBracket();
+    }
 
     if (oldSig !== newSig || oldAllDone !== STATE.allGroupsDone) render();
     else { updateMatchRowsDOM(); updateBracketDOM(); updateStandingsDOM(); }
@@ -1049,8 +1143,6 @@ function renderBracketMatchCard(m, codeOverride, isPlaceholder) {
   </div>`;
 }
 
-// ✅✅✅ SỬA: renderBracketTree — không render cột "Bán Kết" khi không có trận BK thật
-// (trường hợp 2 bảng có tranh hạng 3: chỉ có CK + TP, không có vòng bán kết)
 function renderBracketTree(tk, bk, ck, tp) {
   const roundCol = (cls, title, list, fallback) =>
     `<div class="bracket-round"><div class="bracket-header ${cls}">${title}</div><div class="bracket-matches-wrapper">${
@@ -1059,16 +1151,11 @@ function renderBracketTree(tk, bk, ck, tp) {
 
   let cols = "";
   if (tk.length) {
-    // Có Tứ Kết → luôn có cột Bán Kết (dù chưa có trận BK thì hiện placeholder)
     cols += roundCol("tk", "🎯 Tứ Kết", tk, "");
     cols += roundCol("bk", "🏅 Bán Kết", bk, renderBracketMatchCard(null, "Thắng TK1", true) + renderBracketMatchCard(null, "Thắng TK2", true));
   } else if (bk.length) {
-    // Không có Tứ Kết nhưng có trận Bán Kết thật (vd 2 bảng không TP)
     cols += roundCol("bk", "🏅 Bán Kết", bk, "");
   }
-  // ⛔ Nếu KHÔNG có tk và KHÔNG có bk (vd 2 bảng có TP) → BỎ cột Bán Kết,
-  //    chỉ render cột Tranh Hạng 3 + Chung Kết (đều là trận thật nên hiện đúng tên đội)
-
   if (tp.length) cols += roundCol("tp", "🥉 Tranh Hạng 3", tp, "");
   cols += roundCol("ck", "🏆 Chung Kết", ck, renderBracketMatchCard(null, "Thắng BK1", true));
 
