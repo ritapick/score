@@ -305,12 +305,15 @@ function hasResult(m) {
 }
 
 /* =====================================================================
-   ✅ FIX: Gate theo TỪNG BẢNG tương ứng (không phải toàn bộ giải)
+   ✅ FIX GỐC: Gate TOÀN BỘ vòng bảng của giải (không phải từng bảng)
    ===================================================================== */
-function isGroupAllFinished(gid) {
-    if (!gid) return false;
-    var groupMatches = DATA.matches.filter(function(m) { return m && m.group_id === gid; });
+function isAllGroupsFinished(eventId) {
+    // Lấy TẤT CẢ trận có group_id thuộc event_id này
+    var groupMatches = DATA.matches.filter(function(m) {
+        return m && m.group_id && m.event_id === eventId;
+    });
     if (groupMatches.length === 0) return false;
+    // Kiểm tra TẤT CẢ đều FIN
     return groupMatches.every(function(m) { return m.match_status === 'finished'; });
 }
 
@@ -321,11 +324,12 @@ function resolveTeamId(match, isHome) {
     var posRef = isHome ? match.home_bracket_position : match.away_bracket_position;
     var posStr = posRef ? String(posRef).trim() : "";
 
-    // Mã bảng (1A-4D): gate theo BẢNG TƯƠNG ỨNG
+    // Mã bảng (1A-4D): gate TOÀN BỘ vòng bảng của giải
     var gm = posStr.match(/^([1234])\s*([A-D])$/i);
     if (gm) {
+        if (!isAllGroupsFinished(match.event_id)) return null; // chưa xong -> null
         var gid = getGroupIdByCode(gm[2].toUpperCase());
-        if (!gid || !isGroupAllFinished(gid)) return null; // bảng tương ứng chưa FIN -> null
+        if (!gid) return null;
         var st = standings(gid);
         var teamAtPos = st[parseInt(gm[1], 10) - 1];
         return teamAtPos ? teamAtPos.id : null;
@@ -379,11 +383,12 @@ function getDynamicTeamName(match, isHome) {
     var posRef = isHome ? match.home_bracket_position : match.away_bracket_position;
     var posStr = posRef ? String(posRef).trim() : "";
 
-    // Mã bảng: gate theo BẢNG TƯƠNG ỨNG -> chưa FIN hiện mã logic
+    // Mã bảng: gate TOÀN BỘ vòng bảng -> chưa xong hiện mã logic
     var gm = posStr.match(/^([1234])\s*([A-D])$/i);
     if (gm) {
+        if (!isAllGroupsFinished(match.event_id)) return posStr;
         var gid = getGroupIdByCode(gm[2].toUpperCase());
-        if (!gid || !isGroupAllFinished(gid)) return posStr; // bảng tương ứng chưa FIN -> mã
+        if (!gid) return posStr;
         var st = standings(gid);
         var teamAtPos = st[parseInt(gm[1], 10) - 1];
         return teamAtPos ? getMatchTeamName(teamAtPos.id, posStr) : posStr;
