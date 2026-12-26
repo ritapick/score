@@ -78,6 +78,19 @@ td.diff{font-family:monospace;font-weight:700}
 td.diff.pos{color:var(--li)}
 td.diff.neg{color:var(--rd)}
 td.pf{font-family:monospace;color:var(--cy)}
+.team-list-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:10px;margin-bottom:14px}
+.team-card{background:var(--sf2);border:1px solid var(--ln);border-radius:10px;padding:12px;transition:.2s}
+.team-card:hover{border-color:var(--cy)}
+.team-card-header{display:flex;align-items:center;gap:8px;margin-bottom:8px;padding-bottom:8px;border-bottom:1px dashed var(--ln)}
+.team-card-index{background:var(--li);color:#0b1220;width:28px;height:28px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-weight:900;font-size:12px;flex-shrink:0}
+.team-card-name{font-size:13px;font-weight:800;color:var(--li);line-height:1.3;flex:1;word-break:break-word}
+.team-card-meta{font-size:10px;color:var(--mu);margin-top:2px}
+.player-list{display:flex;flex-direction:column;gap:4px}
+.player-item{display:flex;align-items:center;gap:6px;padding:4px 8px;background:rgba(13,22,38,.5);border-radius:6px;font-size:11px}
+.player-index{color:var(--cy);font-weight:800;font-family:monospace;min-width:18px}
+.player-name{color:var(--tx);font-weight:600;flex:1;word-break:break-word}
+.player-position{color:var(--or);font-size:10px;font-weight:700;padding:1px 6px;background:rgba(251,146,60,.15);border-radius:4px;white-space:nowrap}
+.no-players{color:var(--mu);font-size:11px;text-align:center;padding:8px;font-style:italic}
 .match-list{display:flex;flex-direction:column;gap:6px}
 .match-item{background:var(--sf2);border:1px solid var(--ln);border-radius:8px;padding:8px;display:flex;flex-direction:column;gap:4px;transition:.2s;cursor:pointer}
 .match-item:hover{border-color:var(--cy)}
@@ -92,7 +105,7 @@ td.pf{font-family:monospace;color:var(--cy)}
 .match-main-row{display:grid;grid-template-columns:34px 1fr auto 1fr auto auto;gap:5px;align-items:center;min-width:0}
 .m-code{font-family:monospace;font-weight:800;color:var(--li);font-size:11px;text-align:center}
 .match-item.ko .m-code,.match-item.tp .m-code{color:var(--or)}
-.match-item.ck .m-code,.match-item.tp .m-code{font-size:12px}
+.match-item.ck .m-code{font-size:12px}
 .match-item.bye .m-code{color:var(--cy)}
 .m-team{font-weight:700;font-size:11px;min-width:0;word-break:break-word;line-height:1.25}
 .m-team.home{color:var(--li);text-align:right}
@@ -202,7 +215,7 @@ td.pf{font-family:monospace;color:var(--cy)}
 .footer-credit a:hover{color:var(--cy)}
 @media(max-width:480px){
   main{padding:8px}.hero{padding:14px}.hero h1{font-size:18px}
-  .tournament-grid,.bxh-grid{grid-template-columns:1fr}
+  .tournament-grid,.bxh-grid,.team-list-grid{grid-template-columns:1fr}
   table{font-size:10px}th,td{padding:4px 3px}td.team-name{max-width:110px}
   .match-main-row{grid-template-columns:28px 1fr auto 1fr auto auto;gap:3px}
   .m-team{font-size:10px}.m-score{font-size:11px;min-width:38px;padding:2px 4px}.m-code{font-size:10px}
@@ -211,7 +224,7 @@ td.pf{font-family:monospace;color:var(--cy)}
   .bracket-tree{min-width:700px}.bracket-match{padding:6px}.bracket-team{font-size:10px}.bracket-header{font-size:11px;padding:8px 10px}
 }
 @media(min-width:481px) and (max-width:768px){
-  .tournament-grid,.bxh-grid{grid-template-columns:repeat(2,1fr)}
+  .tournament-grid,.bxh-grid,.team-list-grid{grid-template-columns:repeat(2,1fr)}
 }
 </style>
 </head>
@@ -305,7 +318,6 @@ td.pf{font-family:monospace;color:var(--cy)}
 <script>
 "use strict";
 
-// CẤU HÌNH — Khuyến nghị chuyển xác thực sang Supabase Auth + bật RLS trên server.
 const CFG = {
   URL: "https://mvefkcaqvjflrgmaybev.supabase.co",
   KEY: "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im12ZWZrY2FxdmpmbHJnbWF5YmV2Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODY2MDAzOTksImV4cCI6MjEwMjE3NjM5OX0.vCY4_JlSBqi6QRh7DYWAe42Ot-pChKaVSHn7DY2C34Q"
@@ -317,7 +329,6 @@ const STATE = {
   tournaments: [], tournament: null, events: [], eid: null,
   teams: [], players: [], stages: [], groups: [], groupTeams: [], matches: [],
   gStage: null, kStage: null, sponsors: [], rallies: [],
-  // Cache O(1) được tính lại 1 lần mỗi khi dữ liệu đổi
   teamsById: new Map(),
   playersById: new Map(),
   groupsById: new Map(),
@@ -334,40 +345,34 @@ let toastTimer = null;
 let currentTimelineMatchId = null;
 let loadSeq = 0;
 
-/* ==================== HELPERS ==================== */
 const $ = id => document.getElementById(id);
 
 function esc(s) {
   return String(s ?? "")
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;")
-    .replace(/'/g, "&#39;");
+    .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;").replace(/'/g, "&#39;");
 }
 
 function safeUrl(url) {
   if (!url) return "#";
-  try {
-    const u = new URL(url, window.location.origin);
-    return (u.protocol === "http:" || u.protocol === "https:") ? u.href : "#";
-  } catch { return "#"; }
+  try { const u = new URL(url, window.location.origin); return (u.protocol === "http:" || u.protocol === "https:") ? u.href : "#"; }
+  catch { return "#"; }
 }
 
 const stripRating = n => String(n || "").replace(/\s*\([\d.]+\)/g, "").trim();
 
 function toast(msg) {
-  const t = $("toast");
-  t.textContent = msg;
-  t.classList.add("show");
-  clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => t.classList.remove("show"), 2200);
+  const t = $("toast"); t.textContent = msg; t.classList.add("show");
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove("show"), 2200);
 }
 
+// ✅✅✅ SỬA: sanitizeUser lấy toàn bộ fields từ data (bao gồm cả role nếu có)
 function sanitizeUser(u) {
   if (!u) return null;
   // Không lưu password vào localStorage
-  return { id: u.id, username: u.username, role: u.role || null };
+  const safe = { id: u.id, username: u.username };
+  if (u.role !== undefined) safe.role = u.role;
+  return safe;
 }
 
 const isAdmin = () => !!STATE.user && String(STATE.user.username || "").toLowerCase() === "admin";
@@ -488,7 +493,6 @@ function extractMatchNum(pos) {
   return tail ? parseInt(tail[1], 10) : null;
 }
 
-/* ==================== CACHE & STANDINGS ==================== */
 function teamsInGroup(gid) {
   const tids = new Set(STATE.groupTeams.filter(x => x.group_id === gid).map(x => x.team_id));
   return STATE.teams.filter(t => tids.has(t.id));
@@ -553,7 +557,6 @@ function rebuildDerivedCache() {
 
   const groups = getGroupStageGroups();
   const groupMatches = STATE.matches.filter(m => Boolean(m.group_id));
-  // Mọi trận vòng bảng hiện có đều phải ở trạng thái FIN (finished/completed/bye)
   const allGroupMatchesFin = groupMatches.length > 0 && groupMatches.every(isMatchFinished);
   let allDone = groups.length > 0 && allGroupMatchesFin;
 
@@ -580,7 +583,6 @@ function rebuildDerivedCache() {
     thirdPlaces.slice(0, 2).forEach(item => STATE.advThirdIds.add(item.stats.id));
   }
 
-  // Group KO matches by round sorted by bracket_slot
   STATE.koByRound = new Map();
   for (const m of STATE.matches) {
     if (m.group_id) continue;
@@ -592,7 +594,6 @@ function rebuildDerivedCache() {
     list.sort((a, b) => Number(a.bracket_slot) - Number(b.bracket_slot));
   }
 
-  // Chỉ resolve team ID vòng loại trực tiếp khi TOÀN BỘ trận vòng bảng đã FIN
   STATE.resolvedKO = new Map();
   const resolveSide = (dbId, pos) => {
     if (dbId) return dbId;
@@ -620,18 +621,8 @@ function rebuildDerivedCache() {
 function getDisplayTeam(m, isHome) {
   const dbId = isHome ? m.home_team_id : m.away_team_id;
   const pos = isHome ? m.home_bracket_position : m.away_bracket_position;
-
-  // Vòng bảng: luôn hiển thị tên đội thật
-  if (m.group_id) {
-    return { name: getTeamName(dbId, pos || "TBD"), isTbd: !dbId };
-  }
-
-  // Vòng loại trực tiếp: chưa FIN hết vòng bảng thì KHÔNG hiện tên đội
-  if (!STATE.allGroupsDone) {
-    return { name: pos ? String(pos).trim() : "TBD", isTbd: true };
-  }
-
-  // Đã FIN hết vòng bảng: hiển thị tên đội từ DB hoặc tự động resolve
+  if (m.group_id) return { name: getTeamName(dbId, pos || "TBD"), isTbd: !dbId };
+  if (!STATE.allGroupsDone) return { name: pos ? String(pos).trim() : "TBD", isTbd: true };
   const resolved = STATE.resolvedKO.get(m.id);
   const tid = isHome ? resolved?.homeId : resolved?.awayId;
   if (tid) return { name: getTeamName(tid, pos || "TBD"), isTbd: false };
@@ -643,8 +634,7 @@ function displayCode(m) {
   if (m.group_id) {
     const grp = STATE.groupsById.get(m.group_id);
     if (grp) {
-      const gm = STATE.matches
-        .filter(x => x.group_id === m.group_id)
+      const gm = STATE.matches.filter(x => x.group_id === m.group_id)
         .sort((a, b) => Number(a.bracket_slot) - Number(b.bracket_slot));
       const idx = gm.findIndex(x => x.id === m.id);
       return `${grp.code}${idx + 1}`;
@@ -678,23 +668,13 @@ function getFinishedStateSignature(matches) {
   return `${matches.length}:${groupDone}:${koKeyDone}:${STATE.allGroupsDone ? 1 : 0}`;
 }
 
-/* ==================== AUTH ==================== */
 function openModal(id) { $(id)?.classList.add("show"); }
 function closeModal(id) {
   $(id)?.classList.remove("show");
-  if (id === "timeline-modal") {
-    currentTimelineMatchId = null;
-    STATE.rallies = [];
-    stopDurationTimer();
-  } else if (id === "register-modal") {
-    $("ru").value = ""; $("rp").value = ""; $("rpc").value = "";
-    $("rmsg").textContent = ""; $("rmsg").className = "msg";
-  } else if (id === "login-modal") {
-    $("lmsg").textContent = "";
-  } else if (id === "change-password-modal") {
-    $("cp_old").value = ""; $("cp_new").value = ""; $("cp_confirm").value = "";
-    $("cpmsg").textContent = "";
-  }
+  if (id === "timeline-modal") { currentTimelineMatchId = null; STATE.rallies = []; stopDurationTimer(); }
+  else if (id === "register-modal") { $("ru").value = ""; $("rp").value = ""; $("rpc").value = ""; $("rmsg").textContent = ""; $("rmsg").className = "msg"; }
+  else if (id === "login-modal") { $("lmsg").textContent = ""; }
+  else if (id === "change-password-modal") { $("cp_old").value = ""; $("cp_new").value = ""; $("cp_confirm").value = ""; $("cpmsg").textContent = ""; }
 }
 
 function applyUI() {
@@ -707,20 +687,22 @@ function applyUI() {
   if (logged) $("user-chip").textContent = `👤 ${STATE.user.username} • ${isAdmin() ? "ADMIN" : "ORG"}`;
 }
 
+// ✅✅✅ SỬA: Dùng select("*") thay vì select("id,username,role") để tương thích mọi schema bảng
 async function doLogin() {
   const u = $("lu").value.trim().toLowerCase();
   const p = $("lp").value;
   if (!u || !p) { $("lmsg").textContent = "Vui lòng nhập đầy đủ."; return; }
   $("lmsg").textContent = "Đang đăng nhập...";
   try {
-    const { data, error } = await sb.from("admin_users").select("id,username,role").eq("username", u).eq("password", p).maybeSingle();
+    // ✅ Dùng select("*") để lấy toàn bộ columns, không phụ thuộc vào schema cụ thể
+    const { data, error } = await sb.from("admin_users").select("*").eq("username", u).eq("password", p).maybeSingle();
     if (error) throw error;
     if (!data) { $("lmsg").textContent = "❌ Sai thông tin đăng nhập!"; return; }
     STATE.user = sanitizeUser(data);
     localStorage.setItem("pb_admin", JSON.stringify(STATE.user));
     closeModal("login-modal"); applyUI(); render();
     toast(`✅ Xin chào ${STATE.user.username}`);
-  } catch (e) { $("lmsg").textContent = "❌ " + e.message; }
+  } catch (e) { $("lmsg").textContent = "❌ " + (e.message || "Lỗi kết nối"); }
 }
 
 function doLogout() {
@@ -756,19 +738,17 @@ async function doRegister() {
   if (p !== pc) { msg.textContent = "⚠️ Mật khẩu xác nhận không khớp."; return; }
   msg.textContent = "Đang kiểm tra...";
   try {
-    const { data: ex, error: exErr } = await sb.from("admin_users").select("id").eq("username", u).maybeSingle();
+    // ✅ Dùng select("*") cho nhất quán
+    const { data: ex, error: exErr } = await sb.from("admin_users").select("*").eq("username", u).maybeSingle();
     if (exErr) throw exErr;
     if (ex) { showSuggestName(u); return; }
-    const { data, error } = await sb.from("admin_users").insert({ username: u, password: p }).select("id,username,role").maybeSingle();
-    if (error) {
-      if (error.code === "23505") { showSuggestName(u); return; }
-      throw error;
-    }
+    const { data, error } = await sb.from("admin_users").insert({ username: u, password: p }).select("*").maybeSingle();
+    if (error) { if (error.code === "23505") { showSuggestName(u); return; } throw error; }
     STATE.user = sanitizeUser(data);
     localStorage.setItem("pb_admin", JSON.stringify(STATE.user));
     closeModal("register-modal"); applyUI(); render();
     toast(`✅ Chào mừng ${STATE.user.username}!`);
-  } catch (e) { msg.className = "msg"; msg.textContent = "❌ " + e.message; }
+  } catch (e) { msg.className = "msg"; msg.textContent = "❌ " + (e.message || "Lỗi kết nối"); }
 }
 
 async function doChangePassword() {
@@ -780,21 +760,19 @@ async function doChangePassword() {
   if (newP !== conf) { msg.textContent = "⚠️ Mật khẩu xác nhận không khớp."; return; }
   msg.textContent = "Đang kiểm tra...";
   try {
-    const { data, error } = await sb.from("admin_users").select("id").eq("id", STATE.user.id).eq("password", oldP).maybeSingle();
+    // ✅ Dùng select("*") cho nhất quán
+    const { data, error } = await sb.from("admin_users").select("*").eq("id", STATE.user.id).eq("password", oldP).maybeSingle();
     if (error) throw error;
     if (!data) { msg.textContent = "❌ Mật khẩu hiện tại không đúng!"; return; }
     const { error: uErr } = await sb.from("admin_users").update({ password: newP }).eq("id", STATE.user.id);
     if (uErr) throw uErr;
     closeModal("change-password-modal");
     toast("✅ Đổi mật khẩu thành công!");
-  } catch (e) { msg.textContent = "❌ Lỗi: " + e.message; }
+  } catch (e) { msg.textContent = "❌ Lỗi: " + (e.message || "Lỗi kết nối"); }
 }
 
-/* ==================== DATA LOADING ==================== */
 function checkTournamentStatus(tMatches) {
-  const ck = tMatches.find(m =>
-    !m.group_id && ((Number(m.round) === 4 && !isThirdPlaceMatch(m)) || /(^|[-_\s])CK([-_\s\d]|$)/i.test(String(m.match_code || "")))
-  );
+  const ck = tMatches.find(m => !m.group_id && ((Number(m.round) === 4 && !isThirdPlaceMatch(m)) || /(^|[-_\s])CK([-_\s\d]|$)/i.test(String(m.match_code || ""))));
   if (ck && isMatchFinished(ck)) return "completed";
   if (tMatches.some(m => m.match_status === "live")) return "in_progress";
   if (tMatches.some(m => Number(m.home_score) > 0 || Number(m.away_score) > 0)) return "in_progress";
@@ -917,7 +895,6 @@ async function loadRallies(matchId) {
   }
 }
 
-/* ==================== REALTIME & TIMERS ==================== */
 function getMatchStartTime() {
   let min = null;
   for (const r of STATE.rallies) {
@@ -961,16 +938,11 @@ async function pollMatchesOnce() {
     for (const m of data) {
       const old = oldMap.get(m.id);
       const diff = !old
-        || old.home_score !== m.home_score
-        || old.away_score !== m.away_score
-        || old.match_status !== m.match_status
-        || old.serving_team !== m.serving_team
-        || old.serving_turn !== m.serving_turn
-        || old.serving_player_id !== m.serving_player_id
-        || old.home_team_id !== m.home_team_id
-        || old.away_team_id !== m.away_team_id
-        || old.home_bracket_position !== m.home_bracket_position
-        || old.away_bracket_position !== m.away_bracket_position;
+        || old.home_score !== m.home_score || old.away_score !== m.away_score
+        || old.match_status !== m.match_status || old.serving_team !== m.serving_team
+        || old.serving_turn !== m.serving_turn || old.serving_player_id !== m.serving_player_id
+        || old.home_team_id !== m.home_team_id || old.away_team_id !== m.away_team_id
+        || old.home_bracket_position !== m.home_bracket_position || old.away_bracket_position !== m.away_bracket_position;
       if (diff) {
         changed = true;
         if (currentTimelineMatchId && String(m.id) === String(currentTimelineMatchId)) openMatchChanged = true;
@@ -1007,7 +979,6 @@ function cleanupViewState() {
   closeModal("timeline-modal");
 }
 
-/* ==================== RENDERING ==================== */
 function renderScoreHTML(h, a, status) {
   if (!hasScoreToShow(status)) return "vs";
   return `<span class="${h > a ? "score-leading" : "score-normal"}">${h}</span><span class="score-sep-small">-</span><span class="${a > h ? "score-leading" : "score-normal"}">${a}</span>`;
@@ -1132,6 +1103,43 @@ function renderFinalStandings(ckMatch, bkMatches, tpMatch) {
     <div class="group-card podium-card"><table><tbody>${rows}</tbody></table></div>`;
 }
 
+function renderTeamsList() {
+  if (!STATE.teams.length) {
+    return '<div class="empty-state"><div class="icon">👥</div><p>Chưa có đội nào tham gia</p></div>';
+  }
+
+  const cards = STATE.teams.map((team, idx) => {
+    const members = team.members || [];
+    const playerCount = members.length;
+    const playersHtml = members.length
+      ? members.map((mb, pIdx) => {
+          const player = mb.players;
+          const name = player ? (player.full_name || "VĐV") : "VĐV";
+          const position = mb.position ? ` <span class="player-position">${esc(mb.position)}</span>` : "";
+          return `<div class="player-item">
+            <span class="player-index">${pIdx + 1}.</span>
+            <span class="player-name">${esc(name)}</span>
+            ${position}
+          </div>`;
+        }).join("")
+      : '<div class="no-players">Chưa có thông tin VĐV</div>';
+
+    return `<div class="team-card">
+      <div class="team-card-header">
+        <div class="team-card-index">${idx + 1}</div>
+        <div style="flex:1;min-width:0">
+          <div class="team-card-name">${esc(team.name || "Đội " + (idx + 1))}</div>
+          <div class="team-card-meta">👥 ${playerCount} VĐV</div>
+        </div>
+      </div>
+      <div class="player-list">${playersHtml}</div>
+    </div>`;
+  }).join("");
+
+  return `<div class="section-title">👥 DANH SÁCH ĐỘI THAM GIA <span class="count">${STATE.teams.length} đội</span></div>
+    <div class="team-list-grid">${cards}</div>`;
+}
+
 function renderTournamentList() {
   if (!STATE.tournaments.length) {
     return `<div class="section-title">🏆 DANH SÁCH GIẢI ĐẤU <span class="count">0</span></div>
@@ -1156,7 +1164,10 @@ function renderTournamentList() {
 }
 
 function renderEventDetail() {
-  if (!STATE.gStage) return '<div class="empty-state"><div class="icon">🗂️</div><p>Chưa có bảng đấu</p></div>';
+  if (!STATE.gStage) {
+    return renderTeamsList();
+  }
+
   const groups = getGroupStageGroups();
   const numGroups = groups.length;
 
@@ -1257,7 +1268,6 @@ function render() {
   $("content").innerHTML = STATE.tournament ? renderTournamentDetail() : renderTournamentList();
 }
 
-/* ==================== PARTIAL DOM UPDATES ==================== */
 function updateMatchRowsDOM() {
   for (const m of STATE.matches) {
     const row = document.querySelector(`.match-item[data-match-id="${CSS.escape(String(m.id))}"]`);
@@ -1399,7 +1409,6 @@ function renderTimeline() {
   if (nearBottom) body.scrollTop = body.scrollHeight;
 }
 
-/* ==================== ACTIONS & SHARE ==================== */
 function openTimeline(matchId) {
   const m = STATE.matches.find(x => String(x.id) === String(matchId));
   if (!m) return;
@@ -1458,7 +1467,6 @@ function backToList() {
   window.scrollTo(0, 0);
 }
 
-/* ==================== EVENTS ==================== */
 function bindEvents() {
   $("register-btn").addEventListener("click", () => openModal("register-modal"));
   $("login-btn").addEventListener("click", () => openModal("login-modal"));
