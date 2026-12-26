@@ -239,7 +239,7 @@ function isLockedByOther(match) {
 }
 
 /* =====================================================================
-   KHÓA TRẬN KHI CÓ ĐỘI ĐANG LIVE Ở TRẬN KHÁC
+   KHÓA TRẬN KHI CÓ ĐỘI ĐANG LIVE
    ===================================================================== */
 function getLiveTeams() {
     var liveTeams = new Set();
@@ -305,14 +305,13 @@ function hasResult(m) {
 }
 
 /* =====================================================================
-   ✅ FIX GỐC: Gate TOÀN BỘ vòng bảng của giải (không phải từng bảng)
+   ✅ FIX: Gate theo TỪNG BẢNG tương ứng (không phải toàn bộ giải)
    ===================================================================== */
-function isAllGroupsFinished(eventId) {
-    var grpMatches = DATA.matches.filter(function(m) {
-        return m && m.group_id && (!eventId || m.event_id === eventId);
-    });
-    if (grpMatches.length === 0) return false;
-    return grpMatches.every(function(m) { return m.match_status === 'finished'; });
+function isGroupAllFinished(gid) {
+    if (!gid) return false;
+    var groupMatches = DATA.matches.filter(function(m) { return m && m.group_id === gid; });
+    if (groupMatches.length === 0) return false;
+    return groupMatches.every(function(m) { return m.match_status === 'finished'; });
 }
 
 function resolveTeamId(match, isHome) {
@@ -322,12 +321,11 @@ function resolveTeamId(match, isHome) {
     var posRef = isHome ? match.home_bracket_position : match.away_bracket_position;
     var posStr = posRef ? String(posRef).trim() : "";
 
-    // Mã bảng (1A-4D): gate TOÀN BỘ vòng bảng của giải
+    // Mã bảng (1A-4D): gate theo BẢNG TƯƠNG ỨNG
     var gm = posStr.match(/^([1234])\s*([A-D])$/i);
     if (gm) {
-        if (!isAllGroupsFinished(match.event_id)) return null; // chưa xong -> null
         var gid = getGroupIdByCode(gm[2].toUpperCase());
-        if (!gid) return null;
+        if (!gid || !isGroupAllFinished(gid)) return null; // bảng tương ứng chưa FIN -> null
         var st = standings(gid);
         var teamAtPos = st[parseInt(gm[1], 10) - 1];
         return teamAtPos ? teamAtPos.id : null;
@@ -341,6 +339,7 @@ function resolveTeamId(match, isHome) {
         return ref.want === 'lose' ? getLoserOfMatch(src) : getWinnerOfMatch(src);
     }
 
+    // Không có mã bảng/mã thắng-thua: dùng team_id DB (admin chỉ định trực tiếp)
     var dbTeamId = isHome ? match.home_team_id : match.away_team_id;
     if (dbTeamId) return dbTeamId;
     if (posStr === "Miễn (Bye)") {
@@ -380,12 +379,11 @@ function getDynamicTeamName(match, isHome) {
     var posRef = isHome ? match.home_bracket_position : match.away_bracket_position;
     var posStr = posRef ? String(posRef).trim() : "";
 
-    // Mã bảng: gate TOÀN BỘ vòng bảng -> chưa xong hiện mã logic
+    // Mã bảng: gate theo BẢNG TƯƠNG ỨNG -> chưa FIN hiện mã logic
     var gm = posStr.match(/^([1234])\s*([A-D])$/i);
     if (gm) {
-        if (!isAllGroupsFinished(match.event_id)) return posStr;
         var gid = getGroupIdByCode(gm[2].toUpperCase());
-        if (!gid) return posStr;
+        if (!gid || !isGroupAllFinished(gid)) return posStr; // bảng tương ứng chưa FIN -> mã
         var st = standings(gid);
         var teamAtPos = st[parseInt(gm[1], 10) - 1];
         return teamAtPos ? getMatchTeamName(teamAtPos.id, posStr) : posStr;
@@ -399,6 +397,7 @@ function getDynamicTeamName(match, isHome) {
         return id ? getMatchTeamName(id, posStr) : posStr;
     }
 
+    // Không có mã bảng/mã thắng-thua: dùng team_id DB
     if (dbTeamId) return getMatchTeamName(dbTeamId, posStr);
     if (!posStr || posStr === "TBD") return "TBD";
     if (posStr === "Miễn (Bye)") return "Miễn (Bye)";
