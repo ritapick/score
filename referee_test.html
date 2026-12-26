@@ -1,3 +1,18 @@
+Đã cập nhật 2 yêu cầu trực tiếp từ bản code cuối cùng:
+
+### Nội dung cập nhật
+1. **Ẩn chú thích logic quay số**:
+   - Giữ nguyên logic ngầm `1–9` không trùng 2 lần quay liên tiếp (`pickDiceNumber(prevRoll)`).
+   - Bỏ toàn bộ dòng ghi chú kiểu *"bỏ số"*, *"loại trừ"*, *"không trùng"*.
+   - Dòng `#dice-meta` chỉ hiển thị: **`Lần trước: X • Hiện tại: Y`** (chưa có thì hiện `—`).
+2. **Ẩn tên đội vòng loại trực tiếp khi vòng bảng chưa `FIN` hết**:
+   - Thêm cache `INDEX.eventGroupsComplete` trong `rebuildIndex()` để kiểm tra **toàn bộ các trận vòng bảng** trong cùng nội dung đã ở trạng thái `finished` (`FIN`) **và** đủ số trận dự kiến của từng bảng.
+   - Khi vòng bảng chưa hoàn tất, `resolveTeamId()` trả về `null` và `getDynamicTeamName()` chỉ hiển thị vị trí nhánh (`1A`, `2B`, `Thắng TK1`, `TBD`) thay vì tên đội — kể cả khi dữ liệu DB đã gán sẵn `home_team_id` / `away_team_id` ở trận Knockout.
+   - Ngay khi trận vòng bảng cuối cùng chuyển sang `FIN`, tên đội ở vòng loại trực tiếp tự động hiện lại.
+
+### Mã nguồn đầy đủ
+
+```html
 <!DOCTYPE html>
 <html lang="vi">
 <head>
@@ -127,8 +142,8 @@ main{max-width:600px;margin:0 auto;padding:8px;padding-bottom:max(40px,env(safe-
 .dice-display{font-size:80px;font-weight:900;color:var(--tx);margin:12px 0;height:110px;display:flex;align-items:center;justify-content:center;background:var(--sf2);border-radius:16px;border:3px solid var(--ln);transition:transform .25s,border-color .25s}
 .dice-display.rolling{color:var(--or);border-color:var(--or);animation:diceShake .18s infinite alternate}
 .dice-display.boom{font-size:96px;color:#fff;background:linear-gradient(135deg,var(--li),#059669);border-color:var(--li);text-shadow:0 4px 15px rgba(163,230,53,.6);transform:scale(1.1);animation:boomPop .55s cubic-bezier(.175,.885,.32,1.275) forwards}
-.dice-meta{font-size:12px;color:var(--mu);margin:-6px 0 14px;min-height:18px}
-.dice-meta strong{color:var(--or)}
+.dice-meta{font-size:13px;color:var(--mu);margin:-4px 0 14px;min-height:20px}
+.dice-meta strong{color:var(--or);font-family:monospace;font-size:14px}
 @keyframes diceShake{from{transform:rotate(-3deg)}to{transform:rotate(3deg)}}
 @keyframes boomPop{0%{transform:scale(.5);opacity:.5}60%{transform:scale(1.2)}100%{transform:scale(1.1);opacity:1}}
 .dice-btn-main{width:100%;padding:15px;font-size:17px;font-weight:900;border-radius:12px;border:none;cursor:pointer;transition:.15s;display:flex;align-items:center;justify-content:center;gap:8px;background:linear-gradient(135deg,var(--or),var(--pk));color:#fff;box-shadow:0 4px 15px rgba(233,69,96,.4);margin-top:8px}
@@ -324,10 +339,10 @@ main{max-width:600px;margin:0 auto;padding:8px;padding-bottom:max(40px,env(safe-
       <button type="button" class="modal-close" aria-label="Đóng" onclick="closeDiceModal()">×</button>
     </div>
     <div style="text-align:center;padding:8px">
-      <div id="dice-status-text" style="font-size:14px;font-weight:700;color:var(--mu);margin-bottom:8px;min-height:20px">Sẵn sàng quay số (1–9)</div>
+      <div id="dice-status-text" style="font-size:14px;font-weight:700;color:var(--mu);margin-bottom:8px;min-height:20px">Sẵn sàng quay số</div>
       <div class="dice-display" id="dice-main-display">?</div>
       <div id="dice-main-result" style="font-size:16px;font-weight:800;color:var(--tx);margin:8px 0 12px;min-height:24px"></div>
-      <div id="dice-meta" class="dice-meta">Dải 1–9 • Không trùng 2 lần quay liên tiếp</div>
+      <div id="dice-meta" class="dice-meta">Lần trước: <strong>—</strong> • Hiện tại: <strong>—</strong></div>
       <button type="button" class="dice-btn-main" id="dice-main-btn" onclick="rollDice()">🎲 QUAY SỐ</button>
     </div>
     <div class="modal-actions" style="margin-top:16px;grid-template-columns:1fr">
@@ -388,6 +403,7 @@ let timeoutRunning = false;
 let timeoutWarned = false;
 
 let lastDiceResult = null;
+let prevDiceResult = null;
 let diceRollInterval = null;
 let diceRollTimeout = null;
 let toastTimer = null;
@@ -405,6 +421,7 @@ function createEmptyIndex() {
     groupMatchCode: new Map(),
     groupComplete: new Map(),
     groupStandings: new Map(),
+    eventGroupsComplete: new Map(),
     sourceMatches: new Map(),
     liveTeams: new Set()
   };
@@ -498,6 +515,7 @@ function rebuildIndex() {
     set.add(gt.team_id);
   }
 
+  const eventGroupMatches = new Map();
   for (const m of DATA.matches) {
     if (!m?.id) continue;
     idx.matchesById.set(m.id, m);
@@ -511,6 +529,11 @@ function rebuildIndex() {
       let arr = idx.groupMatches.get(m.group_id);
       if (!arr) { arr = []; idx.groupMatches.set(m.group_id, arr); }
       arr.push(m);
+
+      const eid = m.event_id || "__default__";
+      let eArr = eventGroupMatches.get(eid);
+      if (!eArr) { eArr = []; eventGroupMatches.set(eid, eArr); }
+      eArr.push(m);
     } else {
       const round = Number(m.round);
       const slot = Number(m.bracket_slot);
@@ -548,7 +571,10 @@ function rebuildIndex() {
       else if (as > hs) a.w++;
     }
 
-    idx.groupComplete.set(gid, teamSet.size >= 2 && finishedCount >= expected);
+    idx.groupComplete.set(
+      gid,
+      teamSet.size >= 2 && matches.length > 0 && finishedCount === matches.length && finishedCount >= expected
+    );
     idx.groupStandings.set(
       gid,
       Array.from(stats.values()).sort((x, y) => {
@@ -560,7 +586,25 @@ function rebuildIndex() {
     );
   }
 
+  // Track whether ALL group-stage matches in each event are FIN
+  for (const [eid, list] of eventGroupMatches.entries()) {
+    const allFinished = list.every(m => m.match_status === "finished");
+    const gids = new Set(list.map(m => m.group_id));
+    const allGroupsDone = Array.from(gids).every(gid => {
+      const teamSet = idx.groupTeamIds.get(gid);
+      if (!teamSet || teamSet.size < 2) return true;
+      return Boolean(idx.groupComplete.get(gid));
+    });
+    idx.eventGroupsComplete.set(eid, allFinished && allGroupsDone);
+  }
+
   INDEX = idx;
+}
+
+function isGroupStageCompleteForEvent(eventId) {
+  const key = eventId || "__default__";
+  if (!INDEX.eventGroupsComplete.has(key)) return true;
+  return Boolean(INDEX.eventGroupsComplete.get(key));
 }
 
 /* =====================================================================
@@ -589,6 +633,9 @@ function hasResult(m) {
 
 function resolveTeamId(match, isHome, visited = new Set()) {
   if (!match || visited.has(match.id)) return null;
+  // Chưa hoàn tất toàn bộ vòng bảng -> không hiện/gán tên đội ở vòng loại trực tiếp
+  if (!match.group_id && !isGroupStageCompleteForEvent(match.event_id)) return null;
+
   const directId = isHome ? match.home_team_id : match.away_team_id;
   if (directId) return directId;
 
@@ -639,8 +686,13 @@ function getMatchTeamName(teamId, bracketPos) {
 }
 
 function getDynamicTeamName(match, isHome) {
-  const dbTeamId = isHome ? match.home_team_id : match.away_team_id;
   const posStr = String((isHome ? match.home_bracket_position : match.away_bracket_position) ?? "").trim();
+  // Chưa FIN hết các trận vòng bảng -> giữ nguyên nhãn nhánh (1A, 2B, Thắng TK1, TBD)
+  if (!match.group_id && !isGroupStageCompleteForEvent(match.event_id)) {
+    return posStr || "TBD";
+  }
+
+  const dbTeamId = isHome ? match.home_team_id : match.away_team_id;
   if (dbTeamId) return getMatchTeamName(dbTeamId, posStr);
   if (!posStr || posStr === "TBD") return "TBD";
   if (posStr === "Miễn (Bye)") return "Miễn (Bye)";
@@ -1436,7 +1488,7 @@ function updateTimeoutDisplay() {
 }
 
 /* =====================================================================
-   FAIRPLAY & QUAY SỐ (DẢI 1–9, LOẠI TRỪ SỐ LẦN KẾ TRƯỚC)
+   FAIRPLAY & QUAY SỐ
    ===================================================================== */
 function pickDiceNumber(excludeNum) {
   const pool = [];
@@ -1446,12 +1498,12 @@ function pickDiceNumber(excludeNum) {
   return pool[Math.floor(Math.random() * pool.length)];
 }
 
-function updateDiceMeta() {
+function updateDiceMeta(prevVal, currVal) {
   const meta = el("dice-meta");
   if (!meta) return;
-  meta.innerHTML = lastDiceResult === null
-    ? `Dải ${DICE_MIN}–${DICE_MAX} • Không trùng 2 lần quay liên tiếp`
-    : `Lần quay trước: <strong>${lastDiceResult}</strong> • Lần sau tự động bỏ số ${lastDiceResult}`;
+  const p = prevVal === null || prevVal === undefined ? "—" : prevVal;
+  const c = currVal === null || currVal === undefined ? "—" : currVal;
+  meta.innerHTML = `Lần trước: <strong>${p}</strong> • Hiện tại: <strong>${c}</strong>`;
 }
 
 function openDiceModal() {
@@ -1464,8 +1516,8 @@ function closeFairplayModal() {
   el("dice-main-display").textContent = "?";
   el("dice-main-display").className = "dice-display";
   el("dice-main-result").textContent = "";
-  el("dice-status-text").textContent = `Sẵn sàng quay số (${DICE_MIN}–${DICE_MAX})`;
-  updateDiceMeta();
+  el("dice-status-text").textContent = "Sẵn sàng quay số";
+  updateDiceMeta(lastDiceResult, null);
   const btn = el("dice-main-btn");
   btn.disabled = false;
   btn.textContent = "🎲 QUAY SỐ";
@@ -1485,21 +1537,14 @@ function rollDice() {
   const btnEl = el("dice-main-btn");
   const resultEl = el("dice-main-result");
   const statusEl = el("dice-status-text");
-  const metaEl = el("dice-meta");
   const prevRoll = lastDiceResult;
 
   btnEl.disabled = true;
   btnEl.textContent = "⏳ Đang quay...";
   displayEl.className = "dice-display rolling";
-  statusEl.textContent = prevRoll === null
-    ? `Đang quay ngẫu nhiên (${DICE_MIN}–${DICE_MAX})...`
-    : `Đang quay (bỏ số ${prevRoll})...`;
+  statusEl.textContent = "Đang quay ngẫu nhiên...";
   resultEl.textContent = "";
-  if (metaEl) {
-    metaEl.innerHTML = prevRoll === null
-      ? `Dải ${DICE_MIN}–${DICE_MAX} • Không trùng 2 lần quay liên tiếp`
-      : `Đã loại trừ số lần trước: <strong>${prevRoll}</strong>`;
-  }
+  updateDiceMeta(prevRoll, null);
 
   let lastFrame = null;
   diceRollInterval = setInterval(() => {
@@ -1511,12 +1556,13 @@ function rollDice() {
   diceRollTimeout = setTimeout(() => {
     clearDiceTimers();
     const finalRoll = pickDiceNumber(prevRoll);
+    prevDiceResult = prevRoll;
     lastDiceResult = finalRoll;
     displayEl.textContent = finalRoll;
     displayEl.className = "dice-display boom";
     statusEl.textContent = "🎉 KẾT QUẢ";
     resultEl.textContent = `Số điểm may mắn: ${finalRoll}`;
-    updateDiceMeta();
+    updateDiceMeta(prevDiceResult, lastDiceResult);
     btnEl.disabled = false;
     btnEl.textContent = "🎲 QUAY LẠI";
     vibrate(60);
@@ -1705,3 +1751,4 @@ document.addEventListener("visibilitychange", () => {
 </script>
 </body>
 </html>
+```
