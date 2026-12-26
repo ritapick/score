@@ -123,6 +123,8 @@ td.pf{font-family:monospace;color:var(--cy)}
 .third-place-toggle-label:hover{background:rgba(251,146,60,.1)}
 .third-place-toggle-label input{width:16px;height:16px;margin:0;accent-color:var(--or);cursor:pointer}
 .third-place-toggle-hint{font-size:10px;color:var(--mu);font-style:italic;flex:1;min-width:200px}
+.sync-data-bar{margin-bottom:12px;padding:10px;background:rgba(34,211,238,.05);border:1px dashed rgba(34,211,238,.3);border-radius:10px;display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.sync-data-bar .hint{margin:0;flex:1;min-width:200px}
 .toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:var(--li);color:#0b1220;padding:10px 16px;border-radius:99px;font-weight:800;font-size:12px;z-index:99;opacity:0;transition:.3s;pointer-events:none;max-width:90%;text-align:center}
 .toast.show{opacity:1}
 .modal-bg{position:fixed;inset:0;background:rgba(4,8,16,.85);display:none;align-items:center;justify-content:center;z-index:99;padding:16px}
@@ -210,6 +212,7 @@ td.pf{font-family:monospace;color:var(--cy)}
   .ko-rule-desc{font-size:9px}
   .third-place-toggle-label{font-size:11px}
   .third-place-toggle-hint{font-size:9px;min-width:auto}
+  .sync-data-bar{padding:8px}
 }
 </style>
 </head>
@@ -387,9 +390,6 @@ var timeoutElapsed = 0;
 var timeoutInterval = null;
 var timeoutRunning = false;
 
-var _lastKoSyncToastTime = 0;
-var KO_SYNC_TOAST_DEBOUNCE = 5000;
-
 function el(id) { return document.getElementById(id); }
 function esc(s) { return String(s==null?"":s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;"); }
 function pad(n,l) { return String(n).padStart(l,"0"); }
@@ -414,37 +414,130 @@ function isManualOverride(matchId, side) {
   return DATA._manualKoOverrides[matchId] && DATA._manualKoOverrides[matchId][side] === true;
 }
 function saveManualOverrides() {
-  if (DATA.eid) {
-    localStorage.setItem('ko_manual_' + DATA.eid, JSON.stringify(DATA._manualKoOverrides));
-  }
+  if (DATA.eid) localStorage.setItem('ko_manual_' + DATA.eid, JSON.stringify(DATA._manualKoOverrides));
 }
 function loadManualOverrides() {
   if (DATA.eid) {
     var saved = localStorage.getItem('ko_manual_' + DATA.eid);
     try { DATA._manualKoOverrides = saved ? JSON.parse(saved) : {}; } 
     catch(e) { DATA._manualKoOverrides = {}; }
-  } else {
-    DATA._manualKoOverrides = {};
-  }
+  } else DATA._manualKoOverrides = {};
 }
-
 function loadThirdPlaceMatchSetting() {
-  if (DATA.eid) {
-    DATA.hasThirdPlaceMatch = localStorage.getItem('third_place_' + DATA.eid) === 'true';
-  } else {
-    DATA.hasThirdPlaceMatch = false;
-  }
+  DATA.hasThirdPlaceMatch = DATA.eid ? localStorage.getItem('third_place_' + DATA.eid) === 'true' : false;
 }
 function saveThirdPlaceMatchSetting() {
-  if (DATA.eid) {
-    localStorage.setItem('third_place_' + DATA.eid, DATA.hasThirdPlaceMatch ? 'true' : 'false');
+  if (DATA.eid) localStorage.setItem('third_place_' + DATA.eid, DATA.hasThirdPlaceMatch ? 'true' : 'false');
+}
+
+/* ============================================================
+   🌟 ENGINE DUY NHẤT: autoSyncBracket()
+   Đọc home_bracket_position / away_bracket_position từ DB,
+   resolve theo standings HIỆN TẠI (không cần "đủ trận"),
+   ghi DB nếu khác. Chạy tự động sau mọi thay đổi.
+   ============================================================ */
+var _syncTimer = null, _syncing = false;
+
+function scheduleAutoSync(delay) {
+  if (_syncTimer) clearTimeout(_syncTimer);
+  _syncTimer = setTimeout(function(){ _syncTimer = null; autoSyncBracket(); }, delay || 400);
+}
+
+function buildBracketContext() {
+  var positionToTeamId = {};
+  if (DATA.gStage) {
+    DATA.groups.filter(function(g){ return g.stage_id === DATA.gStage.id; }).forEach(function(g){
+      standings(g.id).forEach(function(team, idx){
+        positionToTeamId[(idx + 1) + g.code] = team.id;
+      });
+    });
   }
+  function matchBySlot(slot) {
+    return DATA.matches.find(function(m){ return !m.group_id && Number(m.bracket_slot) === Number(slot); });
+  }
+  function getWinnerBySlot(slot) {
+    var match = matchBySlot(slot);
+    if (!match) return null;
+    var h = Number(match.home_score) || 0, a = Number(match.away_score) || 0;
+    if (match.match_status === 'finished' || match.match_status === 'completed' || h > 0 || a > 0) {
+      if (h > a) return match.home_team_id || null;
+      if (a > h) return match.away_team_id || null;
+    }
+    return null;
+  }
+  function getLoserBySlot(slot) {
+    var match = matchBySlot(slot);
+    if (!match) return null;
+    if (match.match_status !== 'finished' && match.match_status !== 'completed') return null;
+    var h = Number(match.home_score) || 0, a = Number(match.away_score) || 0;
+    if (h > a) return match.away_team_id || null;
+    if (a > h) return match.home_team_id || null;
+    return null;
+  }
+  function resolve(pos) {
+    if (!pos || pos === 'BYE' || pos === 'TBD' || pos.indexOf('Miễn') === 0) return null;
+    // "1A" "2B" "3C"
+    var pm = pos.match(/^([123])([A-Z])$/);
+    if (pm) return positionToTeamId[pm[1] + pm[2]] || null;
+    // "Nhất A" / "Nhì B"
+    var vm = pos.match(/^(Nhất|Nhì)\s+([A-Z])$/);
+    if (vm) return positionToTeamId[(vm[1] === 'Nhất' ? '1' : '2') + vm[2]] || null;
+    // "Thắng TK1" / "Thắng BK2" / "Thắng V16-3"
+    var wm = pos.match(/^Thắng\s+(V16|TK|BK)[-\s]?(\d+)$/i);
+    if (wm) {
+      var type = wm[1].toUpperCase(), num = parseInt(wm[2]);
+      var slot = type === 'V16' ? num : type === 'TK' ? num + 8 : num + 12;
+      return getWinnerBySlot(slot);
+    }
+    // "Thua BK1"
+    var lm = pos.match(/^Thua\s+BK[-\s]?(\d+)$/i);
+    if (lm) return getLoserBySlot(parseInt(lm[1]) + 12);
+    return null;
+  }
+  return { resolve: resolve };
+}
+
+async function autoSyncBracket() {
+  if (_syncing || !DATA.eid) return [];
+  _syncing = true;
+  var changed = [];
+  try {
+    var ctx = buildBracketContext();
+    var koMatches = DATA.matches.filter(function(m){ return !m.group_id; });
+    for (var i = 0; i < koMatches.length; i++) {
+      var m = koMatches[i];
+      // Không đổi đội của trận đã/đang có kết quả (giữ tính toàn vẹn)
+      if (m.match_status === 'finished' || m.match_status === 'completed' || m.match_status === 'live' ||
+          Number(m.home_score) > 0 || Number(m.away_score) > 0) continue;
+      var homeManual = isManualOverride(m.id, 'home');
+      var awayManual = isManualOverride(m.id, 'away');
+      var homeBye = m.home_bracket_position === 'BYE';
+      var awayBye = m.away_bracket_position === 'BYE';
+      if (homeBye && awayBye) continue; // cả 2 BYE: trận hủy, giữ nguyên
+
+      var newH = (homeManual || homeBye) ? (m.home_team_id || null) : ctx.resolve(m.home_bracket_position);
+      var newA = (awayManual || awayBye) ? (m.away_team_id || null) : ctx.resolve(m.away_bracket_position);
+
+      if (newH !== (m.home_team_id || null)) {
+        m.home_team_id = newH;
+        var r1 = await sb.from("matches").update({ home_team_id: newH }).eq("id", m.id);
+        if (!r1.error) changed.push(displayCode(m) + ":Nhà");
+      }
+      if (newA !== (m.away_team_id || null)) {
+        m.away_team_id = newA;
+        var r2 = await sb.from("matches").update({ away_team_id: newA }).eq("id", m.id);
+        if (!r2.error) changed.push(displayCode(m) + ":Khách");
+      }
+    }
+    if (changed.length) updateMatchRowsDOM();
+  } catch(e) { console.error("autoSyncBracket error:", e); }
+  finally { _syncing = false; }
+  return changed;
 }
 
 function getAdvancingThirdPlaceTeamIds() {
   var numGroups = DATA.groups.filter(g => DATA.gStage && g.stage_id === DATA.gStage.id).length;
   if (numGroups !== 3) return [];
-  
   var advancing = [], allSt = {};
   DATA.groups.forEach(g => {
     if (!DATA.gStage || g.stage_id !== DATA.gStage.id) return;
@@ -452,21 +545,15 @@ function getAdvancingThirdPlaceTeamIds() {
     st.forEach(s => allSt[s.id] = s);
     advancing.push({
       groupCode: g.code,
-      pos3: { 
-        teamId: (st.length > 2 && isTeamGroupComplete(st[2].id, g.id)) ? st[2].id : null, 
-        pos: "3" + g.code, 
-        stats: (st.length > 2) ? allSt[st[2].id] : null 
-      }
+      pos3: { teamId: (st.length > 2 && isTeamGroupComplete(st[2].id, g.id)) ? st[2].id : null, pos: "3" + g.code, stats: (st.length > 2) ? allSt[st[2].id] : null }
     });
   });
-  
   var allThirdPlaces = [
     { teamId: advancing[0].pos3.teamId, pos: advancing[0].pos3.pos, stats: advancing[0].pos3.stats, groupCode: 'A' },
     { teamId: advancing[1].pos3.teamId, pos: advancing[1].pos3.pos, stats: advancing[1].pos3.stats, groupCode: 'B' },
     { teamId: advancing[2].pos3.teamId, pos: advancing[2].pos3.pos, stats: advancing[2].pos3.stats, groupCode: 'C' }
   ];
-  
-  var sortedThirdPlaces = allThirdPlaces.slice().sort((a, b) => {
+  var sorted = allThirdPlaces.slice().sort((a, b) => {
     if (!a.stats && !b.stats) return a.groupCode.localeCompare(b.groupCode);
     if (!a.stats) return 1; if (!b.stats) return -1;
     if (b.stats.w !== a.stats.w) return b.stats.w - a.stats.w;
@@ -474,102 +561,10 @@ function getAdvancingThirdPlaceTeamIds() {
     if (db !== da) return db - da;
     return b.stats.pf - a.stats.pf;
   });
-  
-  var advancingThirdIds = [];
-  if (sortedThirdPlaces.length >= 1 && sortedThirdPlaces[0].teamId) advancingThirdIds.push(sortedThirdPlaces[0].teamId);
-  if (sortedThirdPlaces.length >= 2 && sortedThirdPlaces[1].teamId) advancingThirdIds.push(sortedThirdPlaces[1].teamId);
-  
-  return advancingThirdIds;
-}
-
-function getLoserFromBK(bkSlot) {
-  var bkMatch = DATA.matches.find(function(m) { 
-    return Number(m.round) === 3 && Number(m.bracket_slot) === bkSlot; 
-  });
-  if (!bkMatch) return null;
-  
-  var h = Number(bkMatch.home_score) || 0;
-  var a = Number(bkMatch.away_score) || 0;
-  
-  if (bkMatch.match_status !== 'finished' && bkMatch.match_status !== 'completed') {
-    return null;
-  }
-  
-  if (h > a) return bkMatch.away_team_id;
-  if (a > h) return bkMatch.home_team_id;
-  return null;
-}
-
-function resolveKnockoutBracketPositions() {
-  var koMatches = DATA.matches.filter(function(m) { return !m.group_id; });
-  var positionToTeamId = {};
-  
-  if (DATA.gStage) {
-    var groups = DATA.groups.filter(function(g) { return g.stage_id === DATA.gStage.id; });
-    groups.forEach(function(g) {
-      var st = standings(g.id);
-      st.forEach(function(team, idx) {
-        var pos = (idx + 1) + g.code;
-        positionToTeamId[pos] = team.id;
-      });
-    });
-  }
-
-  function getWinnerBySlot(slot) {
-    var match = DATA.matches.find(function(m) { return Number(m.bracket_slot) === Number(slot); });
-    if (!match) return null;
-    var h = Number(match.home_score) || 0;
-    var a = Number(match.away_score) || 0;
-    if (match.match_status === 'finished' || match.match_status === 'completed' || h > 0 || a > 0) {
-      if (h > a) return match.home_team_id;
-      if (a > h) return match.away_team_id;
-    }
-    return null;
-  }
-
-  koMatches.forEach(function(m) {
-    var round = Number(m.round);
-    var slot = Number(m.bracket_slot);
-    var homeManual = isManualOverride(m.id, 'home');
-    var awayManual = isManualOverride(m.id, 'away');
-    var homeIsBye = m.home_bracket_position === 'BYE';
-    var awayIsBye = m.away_bracket_position === 'BYE';
-
-    if (round === 1) {
-      if (!homeManual && !homeIsBye && !m.home_team_id && m.home_bracket_position) m.home_team_id = positionToTeamId[m.home_bracket_position] || null;
-      if (!awayManual && !awayIsBye && !m.away_team_id && m.away_bracket_position) m.away_team_id = positionToTeamId[m.away_bracket_position] || null;
-    } else if (round === 2) {
-      var sourceSlots = [];
-      if (slot === 9) sourceSlots = [1, 8];
-      else if (slot === 10) sourceSlots = [4, 5];
-      else if (slot === 11) sourceSlots = [3, 6];
-      else if (slot === 12) sourceSlots = [2, 7];
-
-      if (sourceSlots.length === 2) {
-        if (!homeManual && !homeIsBye && !m.home_team_id) m.home_team_id = getWinnerBySlot(sourceSlots[0]);
-        if (!awayManual && !awayIsBye && !m.away_team_id) m.away_team_id = getWinnerBySlot(sourceSlots[1]);
-      }
-    } else if (round === 3) {
-      var sourceSlots = [];
-      if (slot === 13) sourceSlots = [9, 11];
-      else if (slot === 14) sourceSlots = [10, 12];
-
-      if (sourceSlots.length === 2) {
-        if (!homeManual && !homeIsBye && !m.home_team_id) m.home_team_id = getWinnerBySlot(sourceSlots[0]);
-        if (!awayManual && !awayIsBye && !m.away_team_id) m.away_team_id = getWinnerBySlot(sourceSlots[1]);
-      }
-    } else if (round === 4) {
-      if (slot === 15) {
-        if (!homeManual && !homeIsBye && !m.home_team_id) m.home_team_id = getWinnerBySlot(13);
-        if (!awayManual && !awayIsBye && !m.away_team_id) m.away_team_id = getWinnerBySlot(14);
-      }
-    } else if (round === 5) {
-      if (slot === 16) {
-        if (!homeManual && !homeIsBye && !m.home_team_id) m.home_team_id = getLoserFromBK(13);
-        if (!awayManual && !awayIsBye && !m.away_team_id) m.away_team_id = getLoserFromBK(14);
-      }
-    }
-  });
+  var ids = [];
+  if (sorted.length >= 1 && sorted[0].teamId) ids.push(sorted[0].teamId);
+  if (sorted.length >= 2 && sorted[1].teamId) ids.push(sorted[1].teamId);
+  return ids;
 }
 
 function openLogin() { el("login-modal").classList.add("show"); el("lmsg").textContent=""; }
@@ -662,7 +657,7 @@ async function selE(eid) {
       }
     });
     
-    resolveKnockoutBracketPositions();
+    await autoSyncBracket(); // 🌟 Tự đồng bộ ngay khi load
     render();
     startRealtime();
   } catch(e) { console.error(e); }
@@ -687,10 +682,9 @@ function startRealtime() {
         }
         if (changed) {
           DATA.matches = m.data;
-          resolveKnockoutBracketPositions();
+          await autoSyncBracket(); // 🌟 Tự đồng bộ khi có thay đổi từ DB (trang trọng tài/index)
           updateMatchRowsDOM();
           updateAllStandingsDOM();
-          await tryAutoSyncKO();
           if (currentRefMatchId) {
             var cm = DATA.matches.find(x => x.id === currentRefMatchId);
             if (cm) {
@@ -706,7 +700,7 @@ function startRealtime() {
         }
       }
     } catch(e) { console.warn("Realtime poll error:", e); }
-  }, 3000);
+  }, 2000);
 }
 function stopRealtime() {
   if (realtimeInterval) { clearInterval(realtimeInterval); realtimeInterval = null; }
@@ -728,6 +722,20 @@ function updateMatchRowsDOM() {
     if (koHomeSel && document.activeElement !== koHomeSel) koHomeSel.value = m.home_team_id || "";
     if (koAwaySel && document.activeElement !== koAwaySel) koAwaySel.value = m.away_team_id || "";
     
+    // 🌟 Cập nhật tên hiển thị cho trận KO chưa có đội (label TBD)
+    var homeLabel = row.querySelector('.m-team.home');
+    var awayLabel = row.querySelector('.m-team.away');
+    if (homeLabel) {
+      var hn = m.home_team_id ? tName(m.home_team_id) : (m.home_bracket_position || "TBD");
+      if (homeLabel.textContent !== hn) homeLabel.textContent = hn;
+      homeLabel.classList.toggle('bye', !m.home_team_id && m.home_bracket_position === 'BYE');
+    }
+    if (awayLabel) {
+      var an = m.away_team_id ? tName(m.away_team_id) : (m.away_bracket_position || "TBD");
+      if (awayLabel.textContent !== an) awayLabel.textContent = an;
+      awayLabel.classList.toggle('bye', !m.away_team_id && m.away_bracket_position === 'BYE');
+    }
+    
     var status = m.match_status || 'scheduled';
     row.classList.remove('live', 'finished', 'bye');
     if (status === 'live') row.classList.add('live');
@@ -745,9 +753,7 @@ function updateMatchRowsDOM() {
       if (status === 'live' && m.serving_player_id) {
         var player = DATA.players.find(p => p.id === m.serving_player_id);
         servingInfo.textContent = '🏓 ' + (player ? player.full_name.substring(0, 10) : '?');
-      } else {
-        servingInfo.textContent = '';
-      }
+      } else servingInfo.textContent = '';
     }
   });
 }
@@ -758,12 +764,10 @@ function updateAllStandingsDOM() {
     updateStandingsDOMForGroup(g.id);
   });
 }
-
 function updateStandingsDOMForGroup(gid) {
   var container = document.querySelector('[data-standings-group="' + gid + '"]');
   if (!container) return;
-  var st = standings(gid);
-  container.innerHTML = renderStandingsTable(gid, st);
+  container.innerHTML = renderStandingsTable(gid, standings(gid));
 }
 
 async function savePlayer(pid, name, rating) {
@@ -792,12 +796,7 @@ async function createT() {
   var d = el("t-start").value;
   if (!n || !d) { alert("Nhập tên + ngày"); return; }
   var code = generateUniqueCode();
-  var payload = { 
-    code: code, name: n, start_date: d, 
-    end_date: el("t-end").value || d, 
-    location_name: el("t-loc").value || null, 
-    status: "in_progress", admin_id: CURRENT_USER.id 
-  };
+  var payload = { code: code, name: n, start_date: d, end_date: el("t-end").value || d, location_name: el("t-loc").value || null, status: "in_progress", admin_id: CURRENT_USER.id };
   try {
     var r = await sb.from("tournaments").insert(payload).select().single();
     if (r.error) {
@@ -806,17 +805,14 @@ async function createT() {
       return;
     }
     for (var i=1; i<=4; i++) await sb.from("courts").insert({tournament_id: r.data.id, name: "Sân "+i, display_order: i});
-    toast("✅ Đã tạo giải"); 
-    await loadAll();
+    toast("✅ Đã tạo giải"); await loadAll();
   } catch(e) { alert("❌ " + e.message); }
 }
-
 function resetToCreateT() {
   DATA.tournament = null; DATA.events = []; DATA.eid = null;
   DATA.teams = []; DATA.matches = []; DATA.groups = [];
   render();
 }
-
 function openEditTournamentModal(tid) {
   var t = DATA.tournaments.find(x => x.id === tid);
   if (!t) return;
@@ -829,7 +825,6 @@ function openEditTournamentModal(tid) {
   el("edit-tournament-modal").classList.add("show");
 }
 function closeEditTournamentModal() { el("edit-tournament-modal").classList.remove("show"); }
-
 async function saveEditTournament() {
   var id = el("edit-t-id").value;
   var n = el("edit-t-name").value.trim();
@@ -842,18 +837,15 @@ async function saveEditTournament() {
     return;
   }
   try {
-    var payload = { name: n, location_name: loc || null, start_date: start, end_date: end };
-    var { error } = await sb.from("tournaments").update(payload).eq("id", id);
+    var { error } = await sb.from("tournaments").update({ name: n, location_name: loc || null, start_date: start, end_date: end }).eq("id", id);
     if (error) throw error;
     toast("✅ Đã cập nhật giải đấu");
-    closeEditTournamentModal();
-    await loadAll();
+    closeEditTournamentModal(); await loadAll();
   } catch(e) {
     el("edit-t-msg").textContent = "❌ " + e.message;
     el("edit-t-msg").style.color = "var(--rd)";
   }
 }
-
 async function delT(id) {
   if (!confirm("Xóa giải + toàn bộ dữ liệu?")) return;
   try {
@@ -869,7 +861,6 @@ async function delT(id) {
     toast("✅ Đã xóa"); await loadAll();
   } catch(e) { alert("❌ " + e.message); }
 }
-
 async function quickCreateEvent() {
   var n = prompt("Tên nội dung (VD: Đôi Nam):"); if (!n) return;
   var lim = prompt("Tổng trình tối đa (để trống = Mở):");
@@ -886,7 +877,6 @@ async function delE(id) {
   await sb.from("events").delete().eq("id", id);
   toast("✅ Đã xóa"); await selT(DATA.tournament.id);
 }
-
 function getAvailablePlayers() {
   var used = {};
   DATA.teams.forEach(function(tm) { (tm.members || []).forEach(function(m) { if (m.player_id) used[m.player_id] = true; }); });
@@ -910,7 +900,6 @@ async function delTeam(id) {
   await sb.from("teams").delete().eq("id", id);
   await selE(DATA.eid);
 }
-
 function teamsInG(gid) {
   var tids = DATA.groupTeams.filter(x => x.group_id === gid).map(x => x.team_id);
   return DATA.teams.filter(t => tids.indexOf(t.id) >= 0);
@@ -981,7 +970,6 @@ function valDraft(g) {
   for (var k in cm) if (cm[k] !== t.length - 1) return "Số trận không đều";
   return "";
 }
-
 async function saveGroup(g) {
   var err = valDraft(g); if (err) { alert("❌ " + err); return; }
   var grp = DATA.groups.find(x => x.id === g);
@@ -999,14 +987,9 @@ async function saveGroup(g) {
   var totalGroups = allGroups.length;
   var savedCount = DATA._savedGroups.size;
   toast("✅ Đã lưu bảng " + grp.code + " (" + savedCount + "/" + totalGroups + ")");
-  if (savedCount === totalGroups) {
-    await createKO();
-    await selE(DATA.eid);
-  } else {
-    render();
-  }
+  if (savedCount === totalGroups) { await createKO(); await selE(DATA.eid); }
+  else render();
 }
-
 async function resetGroupsAndKO() {
   if (!confirm("⚠️ XÓA TOÀN BỘ bảng đấu, trận đấu và kết quả?\n\nBạn có chắc chắn?")) return;
   try {
@@ -1021,19 +1004,10 @@ async function resetGroupsAndKO() {
     await selE(DATA.eid);
   } catch(e) { alert("❌ " + e.message); }
 }
-
 function countTeamFinishedMatches(teamId, groupId) {
-  var teamMatches = DATA.matches.filter(m => 
-    m.group_id === groupId && 
-    (m.home_team_id === teamId || m.away_team_id === teamId)
-  );
-  return teamMatches.filter(m => 
-    (Number(m.home_score) > 0 || Number(m.away_score) > 0) || 
-    m.match_status === 'finished' || 
-    m.match_status === 'completed'
-  ).length;
+  var teamMatches = DATA.matches.filter(m => m.group_id === groupId && (m.home_team_id === teamId || m.away_team_id === teamId));
+  return teamMatches.filter(m => (Number(m.home_score) > 0 || Number(m.away_score) > 0) || m.match_status === 'finished' || m.match_status === 'completed').length;
 }
-
 function standings(g) {
   var t = teamsInG(g), st = {};
   t.forEach(x => st[x.id] = {id:x.id, w:0, pf:0, pa:0, played:0});
@@ -1052,41 +1026,24 @@ function standings(g) {
     return y.pf - x.pf;
   });
 }
-
 function isGroupComplete(gid) {
   var t = teamsInG(gid);
   var exp = t.length * (t.length - 1) / 2;
-  var completedMatches = DATA.matches.filter(m => 
-    m.group_id === gid && 
-    ((Number(m.home_score)>0 || Number(m.away_score)>0) || m.match_status === "completed" || m.match_status === "finished")
-  ).length;
+  var completedMatches = DATA.matches.filter(m => m.group_id === gid && ((Number(m.home_score)>0 || Number(m.away_score)>0) || m.match_status === "completed" || m.match_status === "finished")).length;
   return t.length >= 2 && completedMatches >= exp;
 }
-
-function getQualifyCountForGroup(groupIndex, groupCode, numGroups) {
-  if (numGroups === 3) {
-    return 2;
-  }
-  return 2;
-}
-
+function getQualifyCountForGroup(groupIndex, groupCode, numGroups) { return 2; }
 function isTeamGroupComplete(teamId, groupId) {
   var groupTeams = DATA.groupTeams.filter(gt => gt.group_id === groupId);
-  var totalTeams = groupTeams.length;
-  var requiredMatches = totalTeams - 1;
-  var finishedMatches = countTeamFinishedMatches(teamId, groupId);
-  return finishedMatches >= requiredMatches;
+  return countTeamFinishedMatches(teamId, groupId) >= groupTeams.length - 1;
 }
-
 function getTeamByPosition(groupCode, position) {
   var group = DATA.groups.find(g => g.stage_id === DATA.gStage.id && g.code === groupCode);
   if (!group) return null;
   var st = standings(group.id);
   if (st.length >= position) {
     var team = st[position - 1];
-    if (isTeamGroupComplete(team.id, group.id)) {
-      return { id: team.id, name: tName(team.id), pos: position + groupCode };
-    }
+    return { id: team.id, name: tName(team.id), pos: position + groupCode };
   }
   return null;
 }
@@ -1094,142 +1051,95 @@ function getTeamByPosition(groupCode, position) {
 function computeKOTeams() {
   var numGroups = DATA.groups.filter(g => DATA.gStage && g.stage_id === DATA.gStage.id).length;
   if (numGroups < 2) return null;
-  
-  var advancing = [], allSt = {};
-  DATA.groups.forEach(g => {
-    if (!DATA.gStage || g.stage_id !== DATA.gStage.id) return;
-    var st = standings(g.id);
-    st.forEach(s => allSt[s.id] = s);
-    advancing.push({
-      groupCode: g.code,
-      pos1: { teamId: (st.length > 0 && isTeamGroupComplete(st[0].id, g.id)) ? st[0].id : null, pos: "1" + g.code, stats: (st.length > 0) ? allSt[st[0].id] : null },
-      pos2: { teamId: (st.length > 1 && isTeamGroupComplete(st[1].id, g.id)) ? st[1].id : null, pos: "2" + g.code, stats: (st.length > 1) ? allSt[st[1].id] : null },
-      pos3: { teamId: (st.length > 2 && isTeamGroupComplete(st[2].id, g.id)) ? st[2].id : null, pos: "3" + g.code, stats: (st.length > 2) ? allSt[st[2].id] : null }
-    });
-  });
   var result = { matches: [] };
   
   if (numGroups === 2) {
-    var pos1A = advancing[0].pos1, pos2A = advancing[0].pos2;
-    var pos1B = advancing[1].pos1, pos2B = advancing[1].pos2;
-    
-    // 🌟 Marathon 2 bảng: Chung kết (Nhất A vs Nhất B)
-    result.matches.push({round: 4, slot: 15, h: pos1A.teamId, a: pos1B.teamId, code: "CK", h_pos: "Nhất A", a_pos: "Nhất B"});
-    
-    // 🌟 Marathon 2 bảng: Tranh hạng 3 (Nhì A vs Nhì B)
-    result.matches.push({round: 5, slot: 16, h: pos2A.teamId, a: pos2B.teamId, code: "3RD", h_pos: "Nhì A", a_pos: "Nhì B"});
-    
-  } else if (numGroups === 3) {
-    var team1A = advancing[0].pos1, team1B = advancing[1].pos1, team1C = advancing[2].pos1;
-    var team2A = advancing[0].pos2, team2B = advancing[1].pos2, team2C = advancing[2].pos2;
-    var allThirdPlaces = [
-      { teamId: advancing[0].pos3.teamId, pos: advancing[0].pos3.pos, stats: advancing[0].pos3.stats, groupCode: 'A' },
-      { teamId: advancing[1].pos3.teamId, pos: advancing[1].pos3.pos, stats: advancing[1].pos3.stats, groupCode: 'B' },
-      { teamId: advancing[2].pos3.teamId, pos: advancing[2].pos3.pos, stats: advancing[2].pos3.stats, groupCode: 'C' }
-    ];
-    
-    var sortedThirdPlaces = allThirdPlaces.slice().sort((a, b) => {
-      if (!a.stats && !b.stats) return a.groupCode.localeCompare(b.groupCode);
-      if (!a.stats) return 1; if (!b.stats) return -1;
-      if (b.stats.w !== a.stats.w) return b.stats.w - a.stats.w;
-      var da = a.stats.pf - a.stats.pa, db = b.stats.pf - b.stats.pa;
-      if (db !== da) return db - da;
-      return b.stats.pf - a.stats.pf;
-    });
-    
-    var team3_1 = sortedThirdPlaces.length >= 1 ? { teamId: sortedThirdPlaces[0].teamId, pos: "3-1", stats: sortedThirdPlaces[0].stats } : null;
-    var team3_2 = sortedThirdPlaces.length >= 2 ? { teamId: sortedThirdPlaces[1].teamId, pos: "3-2", stats: sortedThirdPlaces[1].stats } : null;
-    
-    result.matches.push({round: 2, slot: 9, h: team1A.teamId, a: team3_2 ? team3_2.teamId : null, code: "TK1", h_pos: team1A.pos, a_pos: team3_2 ? team3_2.pos : "3-2"});
-    result.matches.push({round: 2, slot: 10, h: team1B.teamId, a: team3_1 ? team3_1.teamId : null, code: "TK2", h_pos: team1B.pos, a_pos: team3_1 ? team3_1.pos : "3-1"});
-    result.matches.push({round: 2, slot: 11, h: team2A.teamId, a: team1C.teamId, code: "TK3", h_pos: team2A.pos, a_pos: team1C.pos});
-    result.matches.push({round: 2, slot: 12, h: team2B.teamId, a: team2C.teamId, code: "TK4", h_pos: team2B.pos, a_pos: team2C.pos});
-    result.matches.push({round: 3, slot: 13, h: null, a: null, code: "BK1", h_pos: "Thắng TK1", a_pos: "Thắng TK3"});
-    result.matches.push({round: 3, slot: 14, h: null, a: null, code: "BK2", h_pos: "Thắng TK2", a_pos: "Thắng TK4"});
-    result.matches.push({round: 4, slot: 15, h: null, a: null, code: "CK", h_pos: "Thắng BK1", a_pos: "Thắng BK2"});
-    
-    if (DATA.hasThirdPlaceMatch) {
-      result.matches.push({round: 5, slot: 16, h: null, a: null, code: "3RD", h_pos: "Thua BK1", a_pos: "Thua BK2"});
-    }
-    
-  } else {
-    // numGroups >= 4
-    if (numGroups === 4 && DATA.koRule) {
-      var rules = {
-        1: [ { code: 'TK1', home: '1A', away: '2B' }, { code: 'TK2', home: '2A', away: '1B' }, { code: 'TK3', home: '1C', away: '2D' }, { code: 'TK4', home: '1D', away: '2C' } ],
-        2: [ { code: 'TK1', home: '1A', away: '2C' }, { code: 'TK2', home: '1C', away: '2A' }, { code: 'TK3', home: '1B', away: '2D' }, { code: 'TK4', home: '1D', away: '2B' } ],
-        3: [ { code: 'TK1', home: '1A', away: '2D' }, { code: 'TK2', home: '1D', away: '2A' }, { code: 'TK3', home: '1B', away: '2C' }, { code: 'TK4', home: '1C', away: '2B' } ]
-      };
-      var selectedRules = rules[DATA.koRule];
-      selectedRules.forEach(function(rule, index) {
-        var homeTeam = getTeamByPosition(rule.home.slice(-1), parseInt(rule.home[0]));
-        var awayTeam = getTeamByPosition(rule.away.slice(-1), parseInt(rule.away[0]));
-        result.matches.push({
-          round: 2, slot: 9 + index, h: homeTeam ? homeTeam.id : null, a: awayTeam ? awayTeam.id : null,
-          code: rule.code, h_pos: homeTeam ? homeTeam.pos : rule.home, a_pos: awayTeam ? awayTeam.pos : rule.away
-        });
-      });
-    } else {
-      var firstPlaces = advancing.map(a => a.pos1);
-      var secondPlaces = advancing.map(a => a.pos2);
-      var thirdPlaces = advancing.map(a => a.pos3);
-      var sortedFirst = firstPlaces.slice().sort((a, b) => {
-        if (!a.stats && !b.stats) return a.pos.localeCompare(b.pos);
-        if (!a.stats) return 1; if (!b.stats) return -1;
-        if (b.stats.w !== a.stats.w) return b.stats.w - a.stats.w;
-        var da = a.stats.pf - a.stats.pa, db = b.stats.pf - b.stats.pa;
-        if (db !== da) return db - da;
-        return b.stats.pf - a.stats.pf;
-      });
-      var sortedSecond = secondPlaces.slice().sort((a, b) => {
-        if (!a.stats && !b.stats) return a.pos.localeCompare(b.pos);
-        if (!a.stats) return 1; if (!b.stats) return -1;
-        if (b.stats.w !== a.stats.w) return b.stats.w - a.stats.w;
-        var da = a.stats.pf - a.stats.pa, db = b.stats.pf - b.stats.pa;
-        if (db !== da) return db - da;
-        return b.stats.pf - a.stats.pf;
-      });
-      var sortedThird = thirdPlaces.slice().sort((a, b) => {
-        if (!a.stats && !b.stats) return a.pos.localeCompare(b.pos);
-        if (!a.stats) return 1; if (!b.stats) return -1;
-        if (b.stats.w !== a.stats.w) return b.stats.w - a.stats.w;
-        var da = a.stats.pf - a.stats.pa, db = b.stats.pf - b.stats.pa;
-        if (db !== da) return db - da;
-        return b.stats.pf - a.stats.pf;
-      });
-      var byeTeam = null;
-      var topTeam = sortedFirst[0];
-      var tiedTeams = sortedFirst.filter(p => p.stats && topTeam.stats && p.stats.w === topTeam.stats.w && (p.stats.pf - p.stats.pa) === (topTeam.stats.pf - topTeam.stats.pa) && p.stats.pf === topTeam.stats.pf);
-      if (tiedTeams.length > 1) byeTeam = tiedTeams[Math.floor(Math.random() * tiedTeams.length)];
-      else byeTeam = topTeam;
-      var seeds = [];
-      sortedFirst.filter(p => p.teamId !== byeTeam.teamId).forEach(p => seeds.push({teamId: p.teamId, pos: p.pos}));
-      sortedSecond.slice(0, 5).forEach(p => seeds.push({teamId: p.teamId, pos: p.pos}));
-      var needThirds = Math.max(0, 14 - seeds.length);
-      sortedThird.slice(0, needThirds).forEach(p => seeds.push({teamId: p.teamId, pos: p.pos}));
-      seeds.push({teamId: byeTeam ? byeTeam.teamId : null, pos: byeTeam ? byeTeam.pos : "Miễn (Bye)"});
-      while (seeds.length < 16) seeds.push({teamId: null, pos: "TBD"});
-      seeds = seeds.slice(0, 16);
-      var pairings = [[0, 15], [1, 14], [2, 13], [3, 12], [4, 11], [5, 10], [6, 9], [7, 8]];
-      for (var i = 0; i < 8; i++) {
-        var h_info = seeds[pairings[i][0]], a_info = seeds[pairings[i][1]];
-        result.matches.push({round: 1, slot: i + 1, h: h_info.teamId, a: a_info.teamId, code: "V16-" + (i + 1), h_pos: h_info.pos, a_pos: a_info.pos, isBye: (i === 7 && byeTeam)});
-      }
-    }
-    
-    result.matches.push({round: 2, slot: 9, h: null, a: null, code: "TK1", h_pos: "Thắng V16-1", a_pos: "Thắng V16-8"});
-    result.matches.push({round: 2, slot: 10, h: null, a: null, code: "TK2", h_pos: "Thắng V16-4", a_pos: "Thắng V16-5"});
-    result.matches.push({round: 2, slot: 11, h: null, a: null, code: "TK3", h_pos: "Thắng V16-3", a_pos: "Thắng V16-6"});
-    result.matches.push({round: 2, slot: 12, h: null, a: null, code: "TK4", h_pos: "Thắng V16-2", a_pos: "Thắng V16-7"});
-    result.matches.push({round: 3, slot: 13, h: null, a: null, code: "BK1", h_pos: "Thắng TK1", a_pos: "Thắng TK3"});
-    result.matches.push({round: 3, slot: 14, h: null, a: null, code: "BK2", h_pos: "Thắng TK2", a_pos: "Thắng TK4"});
-    result.matches.push({round: 4, slot: 15, h: null, a: null, code: "CK", h_pos: "Thắng BK1", a_pos: "Thắng BK2"});
-    
-    if (DATA.hasThirdPlaceMatch) {
-      result.matches.push({round: 5, slot: 16, h: null, a: null, code: "3RD", h_pos: "Thua BK1", a_pos: "Thua BK2"});
-    }
+    var pos1A = getTeamByPosition('A',1), pos2A = getTeamByPosition('A',2);
+    var pos1B = getTeamByPosition('B',1), pos2B = getTeamByPosition('B',2);
+    result.matches.push({round: 4, slot: 15, h: pos1A?pos1A.id:null, a: pos1B?pos1B.id:null, code: "CK", h_pos: "Nhất A", a_pos: "Nhất B"});
+    result.matches.push({round: 5, slot: 16, h: pos2A?pos2A.id:null, a: pos2B?pos2B.id:null, code: "3RD", h_pos: "Nhì A", a_pos: "Nhì B"});
+    return result;
   }
   
+  if (numGroups === 3) {
+    var team1A = getTeamByPosition('A',1), team1B = getTeamByPosition('B',1), team1C = getTeamByPosition('C',1);
+    var team2A = getTeamByPosition('A',2), team2B = getTeamByPosition('B',2), team2C = getTeamByPosition('C',2);
+    var ids3 = getAdvancingThirdPlaceTeamIds();
+    var t31 = ids3[0] || null, t32 = ids3[1] || null;
+    result.matches.push({round: 2, slot: 9, h: team1A?team1A.id:null, a: t32, code: "TK1", h_pos: team1A?team1A.pos:"1A", a_pos: t32?"3-1":"3-2"});
+    result.matches.push({round: 2, slot: 10, h: team1B?team1B.id:null, a: t31, code: "TK2", h_pos: team1B?team1B.pos:"1B", a_pos: t31?"3-1":"3-1"});
+    result.matches.push({round: 2, slot: 11, h: team2A?team2A.id:null, a: team1C?team1C.id:null, code: "TK3", h_pos: team2A?team2A.pos:"2A", a_pos: team1C?team1C.pos:"1C"});
+    result.matches.push({round: 2, slot: 12, h: team2B?team2B.id:null, a: team2C?team2C.id:null, code: "TK4", h_pos: team2B?team2B.pos:"2B", a_pos: team2C?team2C.pos:"2C"});
+    result.matches.push({round: 3, slot: 13, h: null, a: null, code: "BK1", h_pos: "Thắng TK1", a_pos: "Thắng TK3"});
+    result.matches.push({round: 3, slot: 14, h: null, a: null, code: "BK2", h_pos: "Thắng TK2", a_pos: "Thắng TK4"});
+    result.matches.push({round: 4, slot: 15, h: null, a: null, code: "CK", h_pos: "Thắng BK1", a_pos: "Thắng BK2"});
+    if (DATA.hasThirdPlaceMatch) result.matches.push({round: 5, slot: 16, h: null, a: null, code: "3RD", h_pos: "Thua BK1", a_pos: "Thua BK2"});
+    return result;
+  }
+  
+  if (numGroups === 4) {
+    var rules = {
+      1: [ { code:'TK1', home:'1A', away:'2B' }, { code:'TK2', home:'2A', away:'1B' }, { code:'TK3', home:'1C', away:'2D' }, { code:'TK4', home:'1D', away:'2C' } ],
+      2: [ { code:'TK1', home:'1A', away:'2C' }, { code:'TK2', home:'1C', away:'2A' }, { code:'TK3', home:'1B', away:'2D' }, { code:'TK4', home:'1D', away:'2B' } ],
+      3: [ { code:'TK1', home:'1A', away:'2D' }, { code:'TK2', home:'1D', away:'2A' }, { code:'TK3', home:'1B', away:'2C' }, { code:'TK4', home:'1C', away:'2B' } ]
+    };
+    var sel = rules[DATA.koRule || 1];
+    sel.forEach(function(rule, index) {
+      var hT = getTeamByPosition(rule.home.slice(-1), parseInt(rule.home[0]));
+      var aT = getTeamByPosition(rule.away.slice(-1), parseInt(rule.away[0]));
+      result.matches.push({ round: 2, slot: 9 + index, h: hT?hT.id:null, a: aT?aT.id:null, code: rule.code, h_pos: hT?hT.pos:rule.home, a_pos: aT?aT.pos:rule.away });
+    });
+    result.matches.push({round: 3, slot: 13, h: null, a: null, code: "BK1", h_pos: "Thắng TK1", a_pos: "Thắng TK3"});
+    result.matches.push({round: 3, slot: 14, h: null, a: null, code: "BK2", h_pos: "Thắng TK2", a_pos: "Thắng TK4"});
+    result.matches.push({round: 4, slot: 15, h: null, a: null, code: "CK", h_pos: "Thắng BK1", a_pos: "Thắng BK2"});
+    if (DATA.hasThirdPlaceMatch) result.matches.push({round: 5, slot: 16, h: null, a: null, code: "3RD", h_pos: "Thua BK1", a_pos: "Thua BK2"});
+    return result;
+  }
+  
+  // numGroups >= 5: V16
+  var firstPlaces = [], secondPlaces = [], thirdPlaces = [];
+  DATA.groups.filter(g => g.stage_id === DATA.gStage.id).forEach(g => {
+    var st = standings(g.id);
+    st.forEach((s,idx) => {
+      var obj = { teamId: s.id, pos: (idx+1)+g.code, stats: s };
+      if (idx===0) firstPlaces.push(obj);
+      else if (idx===1) secondPlaces.push(obj);
+      else if (idx===2) thirdPlaces.push(obj);
+    });
+  });
+  var cmp = (a,b) => {
+    if (!a.stats && !b.stats) return a.pos.localeCompare(b.pos);
+    if (!a.stats) return 1; if (!b.stats) return -1;
+    if (b.stats.w !== a.stats.w) return b.stats.w - a.stats.w;
+    var da = a.stats.pf - a.stats.pa, db = b.stats.pf - b.stats.pa;
+    if (db !== da) return db - da;
+    return b.stats.pf - a.stats.pf;
+  };
+  var sortedFirst = firstPlaces.slice().sort(cmp);
+  var sortedSecond = secondPlaces.slice().sort(cmp);
+  var sortedThird = thirdPlaces.slice().sort(cmp);
+  var byeTeam = sortedFirst[0] || null;
+  var seeds = [];
+  sortedFirst.filter(p => p.teamId !== (byeTeam?byeTeam.teamId:null)).forEach(p => seeds.push({teamId:p.teamId,pos:p.pos}));
+  sortedSecond.slice(0,5).forEach(p => seeds.push({teamId:p.teamId,pos:p.pos}));
+  var needThirds = Math.max(0, 14 - seeds.length);
+  sortedThird.slice(0,needThirds).forEach(p => seeds.push({teamId:p.teamId,pos:p.pos}));
+  seeds.push({teamId: byeTeam?byeTeam.teamId:null, pos: byeTeam?byeTeam.pos:"Miễn (Bye)"});
+  while (seeds.length < 16) seeds.push({teamId:null,pos:"TBD"});
+  seeds = seeds.slice(0,16);
+  var pairings = [[0,15],[1,14],[2,13],[3,12],[4,11],[5,10],[6,9],[7,8]];
+  for (var i=0;i<8;i++) {
+    var hi = seeds[pairings[i][0]], ai = seeds[pairings[i][1]];
+    result.matches.push({round:1, slot:i+1, h:hi.teamId, a:ai.teamId, code:"V16-"+(i+1), h_pos:hi.pos, a_pos:ai.pos, isBye:(i===7 && byeTeam)});
+  }
+  result.matches.push({round:2, slot:9, h:null, a:null, code:"TK1", h_pos:"Thắng V16-1", a_pos:"Thắng V16-8"});
+  result.matches.push({round:2, slot:10, h:null, a:null, code:"TK2", h_pos:"Thắng V16-4", a_pos:"Thắng V16-5"});
+  result.matches.push({round:2, slot:11, h:null, a:null, code:"TK3", h_pos:"Thắng V16-3", a_pos:"Thắng V16-6"});
+  result.matches.push({round:2, slot:12, h:null, a:null, code:"TK4", h_pos:"Thắng V16-2", a_pos:"Thắng V16-7"});
+  result.matches.push({round:3, slot:13, h:null, a:null, code:"BK1", h_pos:"Thắng TK1", a_pos:"Thắng TK3"});
+  result.matches.push({round:3, slot:14, h:null, a:null, code:"BK2", h_pos:"Thắng TK2", a_pos:"Thắng TK4"});
+  result.matches.push({round:4, slot:15, h:null, a:null, code:"CK", h_pos:"Thắng BK1", a_pos:"Thắng BK2"});
+  if (DATA.hasThirdPlaceMatch) result.matches.push({round:5, slot:16, h:null, a:null, code:"3RD", h_pos:"Thua BK1", a_pos:"Thua BK2"});
   return result;
 }
 
@@ -1246,9 +1156,8 @@ async function createKO() {
         DATA.kStage = r.data;
       }
     }
-    var koData = computeKOTeams(); 
+    var koData = computeKOTeams();
     if (!koData) return;
-    
     var eventIndex = DATA.events.findIndex(e => e.id === DATA.eid);
     var prefix = DATA.tournament.code + pad(eventIndex + 1, 1);
     var { data: oldKoMatches } = await sb.from("matches").select("id").eq("event_id", DATA.eid).eq("stage_id", DATA.kStage.id);
@@ -1258,7 +1167,7 @@ async function createKO() {
     }
     var payload = koData.matches.map(m => ({
       event_id: DATA.eid, tournament_id: DATA.tournament.id, stage_id: DATA.kStage.id, round: m.round, bracket_slot: m.slot,
-      match_code: prefix + m.code, match_seq: m.slot, home_team_id: m.h, away_team_id: m.a, 
+      match_code: prefix + m.code, match_seq: m.slot, home_team_id: m.h, away_team_id: m.a,
       home_bracket_position: m.h_pos || null, away_bracket_position: m.a_pos || null,
       home_score: 0, away_score: 0, status: m.isBye ? "bye" : "scheduled", match_status: m.isBye ? "bye" : "scheduled"
     }));
@@ -1267,6 +1176,7 @@ async function createKO() {
     toast("✅ Đã tạo khung KO với " + payload.length + " trận");
     var { data: freshMatches } = await sb.from("matches").select("*").eq("event_id", DATA.eid).order("match_seq");
     if (freshMatches) DATA.matches = freshMatches;
+    await autoSyncBracket(); // 🌟 fill đội ngay sau khi tạo khung
   } catch(e) {
     alert("❌ Lỗi tạo KO: " + e.message);
   } finally {
@@ -1274,60 +1184,12 @@ async function createKO() {
   }
 }
 
-async function tryAutoSyncKO() {
-  if (!DATA.kStage) return false;
-  var koData = computeKOTeams(); 
-  if (!koData) return false;
-  var updated = false;
-  var updatedMatches = [];
-  
-  for (var i = 0; i < koData.matches.length; i++) {
-    var km = koData.matches[i];
-    if (km.h === null && km.a === null) continue;
-    
-    var m = DATA.matches.find(x => x.stage_id === DATA.kStage.id && Number(x.bracket_slot) === Number(km.slot));
-    if (!m) continue;
-    
-    if (m.home_bracket_position === 'BYE' || m.away_bracket_position === 'BYE') continue;
-    
-    var homeManual = isManualOverride(m.id, 'home');
-    var awayManual = isManualOverride(m.id, 'away');
-    
-    var needUpdate = {};
-    var hasUpdate = false;
-    
-    if (!homeManual && km.h !== null && m.home_team_id !== km.h) {
-      needUpdate.home_team_id = km.h;
-      m.home_team_id = km.h;
-      hasUpdate = true;
-    }
-    if (!awayManual && km.a !== null && m.away_team_id !== km.a) {
-      needUpdate.away_team_id = km.a;
-      m.away_team_id = km.a;
-      hasUpdate = true;
-    }
-    
-    if (hasUpdate) {
-      try {
-        await sb.from("matches").update(needUpdate).eq("id", m.id);
-        updated = true;
-        updatedMatches.push(displayCode(m));
-      } catch(e) {
-        console.error("Sync KO error:", e);
-      }
-    }
-  }
-  
-  if (updated) {
-    var now = Date.now();
-    if (now - _lastKoSyncToastTime > KO_SYNC_TOAST_DEBOUNCE) {
-      toast("✅ Đã cập nhật: " + updatedMatches.join(", "));
-      _lastKoSyncToastTime = now;
-    }
-    resolveKnockoutBracketPositions();
-    updateMatchRowsDOM();
-  }
-  return updated;
+async function syncBracketData() {
+  toast("🔄 Đang đồng bộ...");
+  var changed = await autoSyncBracket();
+  if (changed.length) toast("✅ Đã cập nhật: " + changed.join(", "));
+  else toast("✅ Dữ liệu đã đúng logic");
+  updateAllStandingsDOM();
 }
 
 function openKoConfigModal() {
@@ -1335,7 +1197,7 @@ function openKoConfigModal() {
   var numGroups = DATA.groups.filter(g => g.stage_id === DATA.gStage.id).length;
   if (numGroups !== 4) { alert("⚠️ Chức năng này chỉ dành cho trường hợp 4 bảng."); return; }
   var radios = document.querySelectorAll('input[name="ko_rule"]');
-  radios.forEach(function(r) { r.checked = (parseInt(r.value) === DATA.koRule); });
+  radios.forEach(function(r) { r.checked = (parseInt(r.value) === (DATA.koRule||1)); });
   updateKoRuleUI();
   el("ko-config-msg").textContent = "";
   el("ko-config-modal").classList.add("show");
@@ -1345,7 +1207,7 @@ function selectKoRule(ruleId) { DATA.koRule = ruleId; updateKoRuleUI(); }
 function updateKoRuleUI() {
   var options = document.querySelectorAll('.ko-rule-option');
   options.forEach(function(opt, index) {
-    if (index + 1 === DATA.koRule) { opt.classList.add('selected'); opt.querySelector('input').checked = true; } 
+    if (index + 1 === (DATA.koRule||1)) { opt.classList.add('selected'); opt.querySelector('input').checked = true; } 
     else { opt.classList.remove('selected'); opt.querySelector('input').checked = false; }
   });
 }
@@ -1367,9 +1229,7 @@ async function applyKoRule() {
 async function toggleThirdPlaceMatch(checked) {
   if (!checked && DATA.hasThirdPlaceMatch) {
     var thirdMatch = DATA.matches.find(m => !m.group_id && Number(m.round) === 5 && Number(m.bracket_slot) === 16);
-    if (thirdMatch && (thirdMatch.match_status === 'finished' || thirdMatch.match_status === 'completed' || 
-        Number(thirdMatch.home_score) > 0 || Number(thirdMatch.away_score) > 0 ||
-        thirdMatch.match_status === 'live')) {
+    if (thirdMatch && (thirdMatch.match_status === 'finished' || thirdMatch.match_status === 'completed' || Number(thirdMatch.home_score) > 0 || Number(thirdMatch.away_score) > 0 || thirdMatch.match_status === 'live')) {
       if (!confirm("⚠️ Trận tranh hạng 3 đã có kết quả/đang diễn ra.\n\nBạn có chắc chắn muốn xóa trận này?")) {
         var cb = document.getElementById('third-place-cb');
         if (cb) cb.checked = true;
@@ -1377,16 +1237,9 @@ async function toggleThirdPlaceMatch(checked) {
       }
     }
   }
-  
   DATA.hasThirdPlaceMatch = checked;
   saveThirdPlaceMatchSetting();
-  
-  if (!DATA.kStage) {
-    toast(checked ? "🥉 Đã bật trận tranh hạng 3" : "⚪ Đã tắt trận tranh hạng 3");
-    render();
-    return;
-  }
-  
+  if (!DATA.kStage) { toast(checked ? "🥉 Đã bật trận tranh hạng 3" : "⚪ Đã tắt trận tranh hạng 3"); render(); return; }
   if (checked) {
     var existingThird = DATA.matches.find(m => !m.group_id && Number(m.round) === 5 && Number(m.bracket_slot) === 16);
     if (!existingThird) {
@@ -1396,46 +1249,23 @@ async function toggleThirdPlaceMatch(checked) {
         var { error } = await sb.from("matches").insert({
           event_id: DATA.eid, tournament_id: DATA.tournament.id, stage_id: DATA.kStage.id,
           round: 5, bracket_slot: 16, match_code: prefix + "3RD", match_seq: 16,
-          home_team_id: null, away_team_id: null,
-          home_bracket_position: "Thua BK1", away_bracket_position: "Thua BK2",
+          home_team_id: null, away_team_id: null, home_bracket_position: "Thua BK1", away_bracket_position: "Thua BK2",
           home_score: 0, away_score: 0, status: "scheduled", match_status: "scheduled"
         });
-        if (error) {
-          alert("❌ Lỗi tạo trận tranh hạng 3: " + error.message);
-          DATA.hasThirdPlaceMatch = false;
-          saveThirdPlaceMatchSetting();
-          render();
-          return;
-        }
+        if (error) { alert("❌ Lỗi tạo trận tranh hạng 3: " + error.message); DATA.hasThirdPlaceMatch = false; saveThirdPlaceMatchSetting(); render(); return; }
         toast("🥉 Đã tạo trận tranh hạng 3");
-      } catch(e) {
-        alert("❌ Lỗi: " + e.message);
-        DATA.hasThirdPlaceMatch = false;
-        saveThirdPlaceMatchSetting();
-      }
-    } else {
-      toast("🥉 Đã bật trận tranh hạng 3");
-    }
+      } catch(e) { alert("❌ Lỗi: " + e.message); DATA.hasThirdPlaceMatch = false; saveThirdPlaceMatchSetting(); }
+    } else toast("🥉 Đã bật trận tranh hạng 3");
   } else {
     var existingThird = DATA.matches.find(m => !m.group_id && Number(m.round) === 5 && Number(m.bracket_slot) === 16);
     if (existingThird) {
       try {
-        if (DATA._manualKoOverrides[existingThird.id]) {
-          delete DATA._manualKoOverrides[existingThird.id];
-          saveManualOverrides();
-        }
+        if (DATA._manualKoOverrides[existingThird.id]) { delete DATA._manualKoOverrides[existingThird.id]; saveManualOverrides(); }
         await sb.from("matches").delete().eq("id", existingThird.id);
         toast("⚪ Đã xóa trận tranh hạng 3");
-      } catch(e) {
-        alert("❌ Lỗi: " + e.message);
-        DATA.hasThirdPlaceMatch = true;
-        saveThirdPlaceMatchSetting();
-      }
-    } else {
-      toast("⚪ Đã tắt trận tranh hạng 3");
-    }
+      } catch(e) { alert("❌ Lỗi: " + e.message); DATA.hasThirdPlaceMatch = true; saveThirdPlaceMatchSetting(); }
+    } else toast("⚪ Đã tắt trận tranh hạng 3");
   }
-  
   await selE(DATA.eid);
 }
 
@@ -1444,7 +1274,6 @@ function getTeamPlayers(teamId) {
   if (!team || !team.members) return [];
   return team.members.map(function(m) { return { id: m.player_id, name: m.players ? m.players.full_name : 'VĐV' }; });
 }
-
 function openRefModal(matchId) {
   currentRefMatchId = matchId;
   var m = DATA.matches.find(x => x.id === matchId);
@@ -1470,7 +1299,6 @@ function openRefModal(matchId) {
   el("ref-msg").textContent = "";
   el("ref-modal").classList.add("show");
 }
-
 function populateSelect(selectId, players, selectedId) {
   var sel = el(selectId);
   sel.innerHTML = '<option value="">-- Chọn --</option>';
@@ -1478,7 +1306,6 @@ function populateSelect(selectId, players, selectedId) {
     sel.innerHTML += '<option value="' + p.id + '"' + (p.id === selectedId ? ' selected' : '') + '>' + esc(p.name) + '</option>';
   });
 }
-
 function updateServeRadios(matchData) {
   var homeRadios = document.querySelectorAll('input[name="serve-home"]');
   homeRadios.forEach(r => r.checked = false);
@@ -1493,7 +1320,6 @@ function updateServeRadios(matchData) {
     if (radio) radio.checked = true;
   }
 }
-
 function closeRefModal() { el("ref-modal").classList.remove("show"); currentRefMatchId = null; }
 
 async function changeScore(team, delta) {
@@ -1517,7 +1343,6 @@ async function changeScore(team, delta) {
     el("ref-msg").textContent = "❌ Lỗi: " + e.message;
   }
 }
-
 async function onSlotChange(teamSide, slotNum) {
   if (!currentRefMatchId) return;
   var slot1 = el("ref-" + teamSide + "-slot1").value;
@@ -1541,7 +1366,6 @@ async function onSlotChange(teamSide, slotNum) {
     el("ref-msg").textContent = "❌ " + e.message;
   }
 }
-
 async function onServeCheck(teamSide, turn) {
   if (!currentRefMatchId) return;
   var update = { serving_team: teamSide, serving_turn: turn, match_status: 'live' };
@@ -1558,7 +1382,6 @@ async function onServeCheck(teamSide, turn) {
     el("ref-msg").textContent = "❌ " + e.message;
   }
 }
-
 async function finishMatch() {
   if (!currentRefMatchId) return;
   var m = DATA.matches.find(x => x.id === currentRefMatchId);
@@ -1566,10 +1389,7 @@ async function finishMatch() {
   var h = parseInt(m.home_score) || 0, a = parseInt(m.away_score) || 0;
   if (!confirm("🏁 Kết thúc trận đấu?\n\nTỷ số cuối: " + h + " - " + a + "\n\nTrạng thái sẽ chuyển sang FIN.")) return;
   try {
-    var { error } = await sb.from("matches").update({
-      home_score: h, away_score: a, match_status: 'finished',
-      serving_player_id: null, serving_team: null, serving_turn: null
-    }).eq("id", currentRefMatchId);
+    var { error } = await sb.from("matches").update({ home_score: h, away_score: a, match_status: 'finished', serving_player_id: null, serving_team: null, serving_turn: null }).eq("id", currentRefMatchId);
     if (error) { el("ref-msg").style.color = "var(--rd)"; el("ref-msg").textContent = "❌ Lỗi: " + error.message; return; }
     m.home_score = h; m.away_score = a; m.match_status = 'finished';
     m.serving_player_id = null; m.serving_team = null; m.serving_turn = null;
@@ -1579,79 +1399,49 @@ async function finishMatch() {
     el("ref-msg").style.color = "var(--li)";
     el("ref-msg").textContent = "✅ Trận đấu đã kết thúc!";
     updateAllStandingsDOM();
-    await tryAutoSyncKO();
+    await autoSyncBracket(); // 🌟 Tự đẩy đội lên vòng sau ngay khi FIN
     setTimeout(function() { closeRefModal(); toast("🏁 Đã kết thúc trận đấu"); render(); }, 1000);
   } catch(e) {
     el("ref-msg").style.color = "var(--rd)";
     el("ref-msg").textContent = "❌ Lỗi: " + e.message;
   }
 }
-
 async function resetMatchScore(matchId, event) {
   if (event) event.stopPropagation();
   if (!confirm("🗑 Xóa tỷ số trận đấu này?\n\nTrạng thái sẽ chuyển về 'Chưa đấu' và tỷ số sẽ bị xóa.")) return;
   try {
-    await sb.from("matches").update({ 
-      home_score: 0, away_score: 0, match_status: 'scheduled',
-      serving_player_id: null, serving_team: null, serving_turn: null
-    }).eq("id", matchId);
-    
+    await sb.from("matches").update({ home_score: 0, away_score: 0, match_status: 'scheduled', serving_player_id: null, serving_team: null, serving_turn: null }).eq("id", matchId);
     var m = DATA.matches.find(x => x.id === matchId);
-    if (m) { 
-      m.home_score = 0; m.away_score = 0; m.match_status = 'scheduled';
-      m.serving_player_id = null; m.serving_team = null; m.serving_turn = null;
-    }
-    
+    if (m) { m.home_score = 0; m.away_score = 0; m.match_status = 'scheduled'; m.serving_player_id = null; m.serving_team = null; m.serving_turn = null; }
     updateAllStandingsDOM();
-    resolveKnockoutBracketPositions();
-    await tryAutoSyncKO();
-    
+    await autoSyncBracket(); // 🌟 Tự cập nhật lại đội khi xóa kết quả
     var row = document.querySelector('[data-match-id="' + matchId + '"]');
     if (row) {
       var scoreH = row.querySelector('.m-score-input[data-field="home_score"]');
       var scoreA = row.querySelector('.m-score-input[data-field="away_score"]');
       if (scoreH) scoreH.value = "";
       if (scoreA) scoreA.value = "";
-      
       var statusBadge = row.querySelector('.m-status-badge');
-      if (statusBadge) {
-        statusBadge.className = 'm-status-badge scheduled';
-        statusBadge.textContent = '⏳';
-      }
+      if (statusBadge) { statusBadge.className = 'm-status-badge scheduled'; statusBadge.textContent = '⏳'; }
       row.classList.remove('live', 'finished', 'bye');
-      
       var servingInfo = row.querySelector('.m-serving-info');
       if (servingInfo) servingInfo.textContent = '';
     }
     toast("✅ Đã xóa tỷ số và chuyển về chưa đấu");
-  } catch(e) {
-    alert("❌ " + e.message);
-  }
+  } catch(e) { alert("❌ " + e.message); }
 }
-
 function openTimeoutModal() { timeoutElapsed = 0; updateTimeoutDisplay(); el("timeout-modal").classList.add("show"); }
 function closeTimeoutModal() { el("timeout-modal").classList.remove("show"); stopTimeout(); }
 function updateTimeoutDisplay() {
   var m = Math.floor(timeoutElapsed / 60), s = timeoutElapsed % 60;
   el("timeout-display").textContent = pad(m, 2) + ':' + pad(s, 2);
   var btn = el("timeout-start-btn");
-  if (timeoutRunning) {
-    btn.textContent = '⏸ Tạm dừng'; btn.className = 'btn btn-w'; el("timeout-display").classList.add('running');
-  } else {
-    btn.textContent = timeoutElapsed > 0 ? '▶ Tiếp tục' : '▶ Bắt đầu'; btn.className = 'btn btn-p'; el("timeout-display").classList.remove('running');
-  }
+  if (timeoutRunning) { btn.textContent = '⏸ Tạm dừng'; btn.className = 'btn btn-w'; el("timeout-display").classList.add('running'); }
+  else { btn.textContent = timeoutElapsed > 0 ? '▶ Tiếp tục' : '▶ Bắt đầu'; btn.className = 'btn btn-p'; el("timeout-display").classList.remove('running'); }
 }
 function toggleTimeout() { if (timeoutRunning) stopTimeout(); else startTimeout(); }
-function startTimeout() {
-  timeoutRunning = true;
-  timeoutInterval = setInterval(function() { timeoutElapsed++; updateTimeoutDisplay(); }, 1000);
-  updateTimeoutDisplay();
-}
-function stopTimeout() {
-  timeoutRunning = false;
-  if (timeoutInterval) { clearInterval(timeoutInterval); timeoutInterval = null; }
-  updateTimeoutDisplay();
-}
+function startTimeout() { timeoutRunning = true; timeoutInterval = setInterval(function() { timeoutElapsed++; updateTimeoutDisplay(); }, 1000); updateTimeoutDisplay(); }
+function stopTimeout() { timeoutRunning = false; if (timeoutInterval) { clearInterval(timeoutInterval); timeoutInterval = null; } updateTimeoutDisplay(); }
 
 function displayCode(m) {
   if (!m) return "?";
@@ -1677,52 +1467,37 @@ function displayCode(m) {
   if (m.round === 5) return "Tranh hạng 3";
   return String(m.match_code||"?");
 }
-
 function accH(num, title, key, status, txt) {
   var stCls = status === "done" ? "st-done" : status === "part" ? "st-part" : "st-empty";
   return '<div class="acc-h" onclick="DATA.acc[\''+key+'\']=!DATA.acc[\''+key+'\'];render()"><span>'+num+'. '+esc(title)+'</span><span style="display:flex;gap:6px;align-items:center"><span class="st '+stCls+'">'+esc(txt)+'</span><span>▼</span></span></div>';
 }
-
 function openDrawPage() {
   if (!DATA.eid) { alert("⚠️ Vui lòng chọn hoặc tạo nội dung thi đấu ở Bước 2 trước."); return; }
   window.open('draw.html?eid=' + DATA.eid, '_blank');
 }
-
 function autoAllRR() {
   var groups = DATA.groups.filter(g => g.stage_id === DATA.gStage.id);
   var missingTeams = false;
   groups.forEach(g => {
     var t = teamsInG(g.id);
-    if (t.length < 2) {
-      missingTeams = true;
-      return;
-    }
+    if (t.length < 2) { missingTeams = true; return; }
     DATA.draft = DATA.draft.filter(x => x.g !== g.id);
     generateRoundRobin(t.map(x => x.id)).forEach(m => DATA.draft.push({g: g.id, h: m.home, a: m.away}));
   });
-  if (missingTeams) {
-    toast("⚠️ Có bảng chưa đủ 2 đội để xếp lịch!");
-  } else {
-    toast("✅ Đã tự động xếp lịch cho tất cả các bảng");
-  }
+  if (missingTeams) toast("⚠️ Có bảng chưa đủ 2 đội để xếp lịch!");
+  else toast("✅ Đã tự động xếp lịch cho tất cả các bảng");
   render();
 }
-
 async function saveAllGroups() {
   var groups = DATA.groups.filter(g => g.stage_id === DATA.gStage.id);
   for (var i = 0; i < groups.length; i++) {
     var err = valDraft(groups[i].id);
-    if (err) {
-      alert("❌ Bảng " + groups[i].code + " chưa hợp lệ: " + err);
-      return;
-    }
+    if (err) { alert("❌ Bảng " + groups[i].code + " chưa hợp lệ: " + err); return; }
   }
   toast("⏳ Đang lưu lịch tất cả bảng...");
   try {
     var allOldMatches = DATA.matches.filter(m => m.group_id && groups.some(g => g.id === m.group_id));
-    if (allOldMatches.length > 0) {
-      await sb.from("matches").delete().in("id", allOldMatches.map(m => m.id));
-    }
+    if (allOldMatches.length > 0) await sb.from("matches").delete().in("id", allOldMatches.map(m => m.id));
     var ins = [];
     groups.forEach((grp, gIdx) => {
       var base = gIdx * 100;
@@ -1736,32 +1511,23 @@ async function saveAllGroups() {
       });
       DATA._savedGroups.add(grp.id);
     });
-    if (ins.length > 0) {
-      await sb.from("matches").insert(ins);
-    }
+    if (ins.length > 0) await sb.from("matches").insert(ins);
     toast("✅ Đã lưu lịch cho " + groups.length + " bảng");
     await createKO();
     await selE(DATA.eid);
-  } catch(e) {
-    alert("❌ " + e.message);
-  }
+  } catch(e) { alert("❌ " + e.message); }
 }
-
 async function clearAllSchedules() {
   if (!confirm("⚠️ XÓA TẤT CẢ LỊCH ĐẤU VÒNG BẢNG?\n\nCác trận đấu đã tạo sẽ bị xóa để bạn có thể xếp lịch lại.")) return;
   try {
     var groups = DATA.groups.filter(g => g.stage_id === DATA.gStage.id);
     var groupIds = groups.map(g => g.id);
-    if (groupIds.length > 0) {
-      await sb.from("matches").delete().in("group_id", groupIds);
-    }
+    if (groupIds.length > 0) await sb.from("matches").delete().in("group_id", groupIds);
     DATA.draft = [];
     DATA._savedGroups = new Set();
-    toast("✅ Đã xóa lịch đấu vòng bảng. Bạn có thể nhấn 'Auto tất cả' để xếp lại.");
+    toast("✅ Đã xóa lịch đấu vòng bảng.");
     await selE(DATA.eid);
-  } catch(e) {
-    alert("❌ " + e.message);
-  }
+  } catch(e) { alert("❌ " + e.message); }
 }
 
 function render() {
@@ -1902,8 +1668,11 @@ function render() {
     var km = DATA.matches.filter(m => !m.group_id).sort((a,b) => Number(a.bracket_slot) - Number(b.bracket_slot));
     if (km.length) {
       H += '<div class="ko-section"><h3>🔥 VÒNG LOẠI TRỰC TIẾP</h3>';
+      H += '<div class="sync-data-bar">';
+      H += '<button class="btn btn-b btn-s" onclick="syncBracketData()" style="font-size:11px">🔄 Đồng bộ data</button>';
+      H += '<div class="hint">Hệ thống <b>tự động</b> cập nhật đội vào vòng KO sau mỗi thay đổi. Nút này chỉ dùng khi cần kiểm tra lại thủ công. <b>Không làm thay đổi tỷ số.</b></div>';
+      H += '</div>';
       H += '<div class="hint" style="margin-bottom:10px">💡 Nhấn <b style="color:var(--or)">✏️</b> để thiết lập thủ công. <b style="color:var(--mu)">Để trống dropdown</b> = đánh dấu <b style="color:var(--cy)">BYE</b> (hủy nhánh đó).</div>';
-      
       H += '<div class="third-place-toggle-bar">';
       H += '<label class="third-place-toggle-label">';
       H += '<input type="checkbox" id="third-place-cb" '+(DATA.hasThirdPlaceMatch?'checked':'')+' onchange="toggleThirdPlaceMatch(this.checked)">';
@@ -1911,11 +1680,10 @@ function render() {
       H += '</label>';
       H += '<div class="third-place-toggle-hint">'+(DATA.hasThirdPlaceMatch ? 'Đang bật: 2 đội thua Bán kết sẽ đấu trận tranh hạng 3.' : 'Mặc định: 2 đội thua Bán kết đồng hạng 3.')+'</div>';
       H += '</div>';
-      
       if (totalGroups === 4 && DATA.kStage) {
         var ruleNames = { 1: "Cross bảng liền kề", 2: "Cross A-C và B-D", 3: "Cross A-D và B-C" };
         H += '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;flex-wrap:wrap;gap:8px">';
-        H += '<div class="hint" style="margin:0">💡 Đang dùng: <b style="color:var(--or)">' + ruleNames[DATA.koRule] + '</b> · Tự động điền khi đủ điều kiện</div>';
+        H += '<div class="hint" style="margin:0">💡 Đang dùng: <b style="color:var(--or)">' + ruleNames[DATA.koRule || 1] + '</b> · Tự động điền khi đủ điều kiện</div>';
         H += '<button class="btn btn-w btn-s" onclick="openKoConfigModal()">⚙️ Đổi quy tắc Tứ kết</button>';
         H += '</div>';
       }
@@ -1949,15 +1717,12 @@ function renderStandingsTable(gid, st) {
   var numGroups = DATA.groups.filter(g => g.stage_id === DATA.gStage.id).length;
   var qualifyCount = getQualifyCountForGroup(groupIndex, grp.code, numGroups);
   var advancingThirdIds = getAdvancingThirdPlaceTeamIds();
-  
   var H = '<table><thead><tr><th>#</th><th style="text-align:left">Đội</th><th>W</th><th>L</th><th>HS</th><th>GF</th></tr></thead><tbody>';
   st.forEach((t, i) => {
     var diff = t.pf - t.pa;
     var isComplete = isTeamGroupComplete(t.id, gid);
-    
     var qClass = "";
     var statusText = "";
-    
     if (isComplete) {
       if (numGroups === 2) {
         if (i === 0) { qClass = " qualify"; statusText = " (Nhất)"; }
@@ -1965,11 +1730,8 @@ function renderStandingsTable(gid, st) {
         else if (i === 2) { qClass = " qualify-third"; statusText = " (Ba)"; }
         else { statusText = " (Khuyến khích)"; }
       } else {
-        if (i < qualifyCount) {
-          qClass = " qualify";
-        } else if (advancingThirdIds.includes(t.id)) {
-          qClass = " qualify-third";
-        }
+        if (i < qualifyCount) qClass = " qualify";
+        else if (advancingThirdIds.includes(t.id)) qClass = " qualify-third";
         var groupTeams = DATA.groupTeams.filter(gt => gt.group_id === gid);
         var requiredMatches = groupTeams.length - 1;
         var finishedMatches = countTeamFinishedMatches(t.id, gid);
@@ -1981,7 +1743,6 @@ function renderStandingsTable(gid, st) {
       var finishedMatches = countTeamFinishedMatches(t.id, gid);
       statusText = " (" + finishedMatches + "/" + requiredMatches + ")";
     }
-    
     var l = t.played - t.w;
     H += '<tr class="'+qClass+'"><td class="rank">'+(i+1)+'</td><td class="team-name">'+esc(tName(t.id)||'—')+statusText+'</td><td class="wins">'+t.w+'</td><td class="losses">'+l+'</td><td class="diff '+(diff>0?'pos':'neg')+'">'+(diff>0?'+':'')+diff+'</td><td class="pf">'+t.pf+'</td></tr>';
   });
@@ -2004,7 +1765,6 @@ function renderMatchRow(m, isKO) {
   else if (status === 'finished') rowClass += " finished";
   var H = '<div class="'+rowClass+'" data-match-id="'+m.id+'">';
   H += '<div class="m-code">'+esc(displayCode(m))+'</div>';
-  
   if (isKO) {
     var isHomeManual = isManualOverride(m.id, 'home');
     var homeOptions = '<option value="">-- Chọn đội --</option>';
@@ -2021,14 +1781,12 @@ function renderMatchRow(m, isKO) {
     var homeClass = m.home_team_id ? "home" : (m.home_bracket_position === 'BYE' ? "home bye" : "home tbd-placeholder");
     H += '<div class="m-team '+homeClass+'">'+esc(hn)+'</div>';
   }
-
   H += '<div class="m-score-box">';
   H += '<input class="m-score-input" type="number" min="0" max="999" data-field="home_score" value="'+(m.home_score === 0 ? "" : m.home_score)+'" onchange="upMatchScoreDirect(\''+m.id+'\',\'home_score\',this.value)"/>';
   H += '<span class="m-sep">:</span>';
   H += '<input class="m-score-input" type="number" min="0" max="999" data-field="away_score" value="'+(m.away_score === 0 ? "" : m.away_score)+'" onchange="upMatchScoreDirect(\''+m.id+'\',\'away_score\',this.value)"/>';
   H += '</div>';
   H += '<button class="m-reset-btn" onclick="resetMatchScore(\''+m.id+'\', event)" title="Xóa tỷ số">🗑</button>';
-
   if (isKO) {
     var isAwayManual = isManualOverride(m.id, 'away');
     var awayOptions = '<option value="">-- Chọn đội --</option>';
@@ -2045,7 +1803,6 @@ function renderMatchRow(m, isKO) {
     var awayClass = m.away_team_id ? "away" : (m.away_bracket_position === 'BYE' ? "away bye" : "away tbd-placeholder");
     H += '<div class="m-team '+awayClass+'">'+esc(an)+'</div>';
   }
-
   var servingText = '';
   if (status === 'live' && m.serving_player_id) {
     var player = DATA.players.find(p => p.id === m.serving_player_id);
@@ -2059,71 +1816,35 @@ function renderMatchRow(m, isKO) {
 }
 
 async function toggleManualKo(matchId, side, checked) {
-  if (!DATA._manualKoOverrides[matchId]) {
-    DATA._manualKoOverrides[matchId] = { home: false, away: false };
-  }
+  if (!DATA._manualKoOverrides[matchId]) DATA._manualKoOverrides[matchId] = { home: false, away: false };
   DATA._manualKoOverrides[matchId][side] = checked;
   saveManualOverrides();
-  
   var sel = el('ko-' + side + '-' + matchId);
-  
   if (checked) {
-    if (sel) {
-      sel.disabled = false;
-      sel.classList.add('manual-on');
-    }
+    if (sel) { sel.disabled = false; sel.classList.add('manual-on'); }
     var row = document.querySelector('[data-match-id="' + matchId + '"]');
-    if (row) {
-      var labels = row.querySelectorAll('.ko-manual-toggle');
-      labels.forEach(function(lbl) {
-        var cb = lbl.querySelector('input');
-        if (cb && cb.getAttribute('onchange').includes("'"+side+"'")) {
-          lbl.classList.add('active');
-        }
-      });
-    }
+    if (row) row.querySelectorAll('.ko-manual-toggle').forEach(function(lbl) {
+      var cb = lbl.querySelector('input');
+      if (cb && cb.getAttribute('onchange').includes("'"+side+"'")) lbl.classList.add('active');
+    });
     toast("🔒 Đã bật chế độ thủ công (chọn đội hoặc để trống = BYE)");
   } else {
-    if (sel) {
-      sel.disabled = true;
-      sel.classList.remove('manual-on');
-    }
-    
-    resolveKnockoutBracketPositions();
+    if (sel) { sel.disabled = true; sel.classList.remove('manual-on'); }
     var m = DATA.matches.find(x => x.id === matchId);
-    if (m) {
-      var logicTeamId = side === 'home' ? m.home_team_id : m.away_team_id;
-      var updateData = { [side + '_team_id']: logicTeamId || null };
-      
-      if (m[side + '_bracket_position'] === 'BYE') {
-        var defaultPos = getDefaultBracketPosition(Number(m.round), Number(m.bracket_slot), side);
-        if (defaultPos) {
-          updateData[side + '_bracket_position'] = defaultPos;
-          m[side + '_bracket_position'] = defaultPos;
-        }
+    if (m && m[side + '_bracket_position'] === 'BYE') {
+      var defaultPos = getDefaultBracketPosition(Number(m.round), Number(m.bracket_slot), side);
+      if (defaultPos) {
+        m[side + '_bracket_position'] = defaultPos;
+        await sb.from("matches").update({ [side + '_bracket_position']: defaultPos }).eq("id", matchId);
       }
-      
-      try {
-        await sb.from("matches").update(updateData).eq("id", matchId);
-        m[side + '_team_id'] = logicTeamId || null;
-      } catch(e) { console.error(e); }
-      
-      if (sel) sel.value = logicTeamId || "";
     }
-    
     var row = document.querySelector('[data-match-id="' + matchId + '"]');
-    if (row) {
-      var labels = row.querySelectorAll('.ko-manual-toggle');
-      labels.forEach(function(lbl) {
-        var cb = lbl.querySelector('input');
-        if (cb && cb.getAttribute('onchange').includes("'"+side+"'")) {
-          lbl.classList.remove('active');
-        }
-      });
-    }
+    if (row) row.querySelectorAll('.ko-manual-toggle').forEach(function(lbl) {
+      var cb = lbl.querySelector('input');
+      if (cb && cb.getAttribute('onchange').includes("'"+side+"'")) lbl.classList.remove('active');
+    });
     toast("🔓 Đã trả về chế độ tự động");
-    
-    await tryAutoSyncKO();
+    await autoSyncBracket(); // 🌟 Tự fill lại theo logic
   }
 }
 
@@ -2138,55 +1859,32 @@ function getDefaultBracketPosition(round, slot, side) {
     if (slot === 13) return side === 'home' ? "Thắng TK1" : "Thắng TK3";
     if (slot === 14) return side === 'home' ? "Thắng TK2" : "Thắng TK4";
   }
-  if (round === 4 && slot === 15) {
-    return side === 'home' ? "Thắng BK1" : "Thắng BK2";
-  }
-  if (round === 5 && slot === 16) {
-    return side === 'home' ? "Thua BK1" : "Thua BK2";
-  }
+  if (round === 4 && slot === 15) return side === 'home' ? "Thắng BK1" : "Thắng BK2";
+  if (round === 5 && slot === 16) return side === 'home' ? "Thua BK1" : "Thua BK2";
   return null;
 }
 
 async function onKoTeamChange(matchId, side, teamId) {
   var m = DATA.matches.find(x => x.id === matchId);
   if (!m) return;
-  
   var update = {};
-  
   if (!teamId || teamId === '') {
     update[side + '_team_id'] = null;
     update[side + '_bracket_position'] = 'BYE';
   } else {
     update[side + '_team_id'] = teamId;
   }
-  
   try {
     var { error } = await sb.from("matches").update(update).eq("id", matchId);
-    if (error) {
-      alert("❌ Lỗi DB: " + error.message);
-      return;
-    }
-    
+    if (error) { alert("❌ Lỗi DB: " + error.message); return; }
     if (m) {
-      if (!teamId || teamId === '') {
-        m[side + '_team_id'] = null;
-        m[side + '_bracket_position'] = 'BYE';
-      } else {
-        m[side + '_team_id'] = teamId;
-      }
+      if (!teamId || teamId === '') { m[side + '_team_id'] = null; m[side + '_bracket_position'] = 'BYE'; }
+      else m[side + '_team_id'] = teamId;
     }
-    
-    resolveKnockoutBracketPositions();
-    await tryAutoSyncKO();
-    
-    if (!teamId || teamId === '') {
-      toast("🎟 Đã đánh dấu BYE (hủy nhánh này)");
-    } else {
-      toast("✅ Đã lưu đội (thủ công)");
-    }
-  } catch(e) {
-    alert("❌ Lỗi: " + e.message);
-  }
+    await autoSyncBracket(); // 🌟 Lan truyền thay đổi xuống các trận sau
+    if (!teamId || teamId === '') toast("🎟 Đã đánh dấu BYE (hủy nhánh này)");
+    else toast("✅ Đã lưu đội (thủ công)");
+  } catch(e) { alert("❌ Lỗi: " + e.message); }
 }
 
 function renderKOGroup(title, cls, matches) {
@@ -2200,35 +1898,25 @@ async function upMatchScoreDirect(id, field, val) {
   var num = parseInt(val) || 0;
   var m = DATA.matches.find(x => x.id === id);
   if (!m) return;
-
   var updateData = { [field]: num };
-  
   if (m.match_status !== 'finished' && m.match_status !== 'bye') {
     updateData.match_status = 'finished';
     updateData.serving_player_id = null;
     updateData.serving_team = null;
     updateData.serving_turn = null;
   }
-
   try {
     await sb.from("matches").update(updateData).eq("id", id);
-    
     m[field] = num;
     if (updateData.match_status) {
       m.match_status = 'finished';
-      m.serving_player_id = null;
-      m.serving_team = null;
-      m.serving_turn = null;
+      m.serving_player_id = null; m.serving_team = null; m.serving_turn = null;
     }
-    
     updateAllStandingsDOM();
-    resolveKnockoutBracketPositions();
-    await tryAutoSyncKO();
+    await autoSyncBracket(); // 🌟 Tự đẩy đội lên vòng sau
     updateMatchRowsDOM();
     toast("✅ Đã cập nhật tỷ số và kết thúc trận");
-  } catch(e) {
-    alert("❌ Lỗi: " + e.message);
-  }
+  } catch(e) { alert("❌ Lỗi: " + e.message); }
 }
 
 window.addEventListener('storage', function(event) {
@@ -2247,6 +1935,10 @@ window.addEventListener('storage', function(event) {
     }
   }
 });
+
+// 🌟 Tự đồng bộ khi tab được focus/visible (bắt kịp thay đổi từ trang trọng tài)
+window.addEventListener('focus', function(){ if(DATA.eid) scheduleAutoSync(200); });
+document.addEventListener('visibilitychange', function(){ if(!document.hidden && DATA.eid) scheduleAutoSync(200); });
 
 (async function init() {
   try {
