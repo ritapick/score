@@ -123,9 +123,6 @@ td.pf{font-family:monospace;color:var(--cy)}
 .third-place-toggle-label:hover{background:rgba(251,146,60,.1)}
 .third-place-toggle-label input{width:16px;height:16px;margin:0;accent-color:var(--or);cursor:pointer}
 .third-place-toggle-hint{font-size:10px;color:var(--mu);font-style:italic;flex:1;min-width:200px}
-.sync-badge{display:inline-flex;align-items:center;gap:4px;font-size:9px;font-weight:800;padding:2px 8px;border-radius:99px;background:rgba(163,230,53,.15);color:var(--li);border:1px solid rgba(163,230,53,.3)}
-.sync-badge.syncing{background:rgba(34,211,238,.15);color:var(--cy);border-color:rgba(34,211,238,.4)}
-.sync-badge .dot{width:6px;height:6px;border-radius:50%;background:currentColor;animation:blink 1.5s infinite}
 .toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:var(--li);color:#0b1220;padding:10px 16px;border-radius:99px;font-weight:800;font-size:12px;z-index:99;opacity:0;transition:.3s;pointer-events:none;max-width:90%;text-align:center}
 .toast.show{opacity:1}
 .modal-bg{position:fixed;inset:0;background:rgba(4,8,16,.85);display:none;align-items:center;justify-content:center;z-index:99;padding:16px}
@@ -221,7 +218,6 @@ td.pf{font-family:monospace;color:var(--cy)}
 <div class="brand-row">
   <a href="index.html" class="btn btn-l" style="text-decoration:none">🏠 Trang chủ</a>
   <span class="logo">⚙ Quản trị</span>
-  <span id="sync-status" class="sync-badge hidden"><span class="dot"></span>Đồng bộ</span>
 </div>
 <div>
   <span id="user-chip" class="chip hidden"></span>
@@ -393,95 +389,6 @@ var timeoutRunning = false;
 
 var _lastKoSyncToastTime = 0;
 var KO_SYNC_TOAST_DEBOUNCE = 5000;
-
-/* ============================================================
-   🌟 CƠ CHẾ TỰ ĐỒNG BỘ DB (SELF-HEALING SYNC)
-   - resolveKnockoutBracketPositions() chỉ điền LOCAL.
-   - persistBracketChanges() phát hiện thay đổi và GHI DB.
-   - fullSyncKO() = snapshot + resolve + persist + tryAutoSync.
-   ============================================================ */
-var _pendingBracketUpdates = {};
-var _bracketFlushTimer = null;
-var _isFlushing = false;
-
-function setSyncBadge(state){
-  var b = el("sync-status");
-  if(!b) return;
-  if(state === "on"){ b.classList.remove("hidden"); b.classList.add("syncing"); b.innerHTML = '<span class="dot"></span>Đang đồng bộ...'; }
-  else if(state === "off"){ b.classList.remove("syncing"); b.innerHTML = '<span class="dot"></span>Đồng bộ OK'; }
-  else { b.classList.add("hidden"); }
-}
-
-function snapshotDbValues(){
-  var snap = {};
-  DATA.matches.forEach(function(m){
-    if(!m.group_id) snap[m.id] = { h: m.home_team_id || null, a: m.away_team_id || null };
-  });
-  return snap;
-}
-
-function queueBracketUpdate(matchId, side, value){
-  if(!_pendingBracketUpdates[matchId]) _pendingBracketUpdates[matchId] = {};
-  _pendingBracketUpdates[matchId][side] = value;
-}
-
-function detectAndQueueBracketChanges(snap){
-  DATA.matches.forEach(function(m){
-    if(m.group_id) return;
-    var old = snap[m.id]; if(!old) return;
-    var newH = m.home_team_id || null;
-    var newA = m.away_team_id || null;
-    var homeBlocked = isManualOverride(m.id,'home') || m.home_bracket_position === 'BYE';
-    var awayBlocked = isManualOverride(m.id,'away') || m.away_bracket_position === 'BYE';
-    if(!homeBlocked && newH !== old.h) queueBracketUpdate(m.id, 'home_team_id', newH);
-    if(!awayBlocked && newA !== old.a) queueBracketUpdate(m.id, 'away_team_id', newA);
-  });
-  if(Object.keys(_pendingBracketUpdates).length) scheduleBracketFlush();
-}
-
-function scheduleBracketFlush(){
-  if(_bracketFlushTimer) clearTimeout(_bracketFlushTimer);
-  _bracketFlushTimer = setTimeout(function(){ flushBracketUpdates(); }, 300);
-}
-
-async function flushBracketUpdates(){
-  if(_isFlushing) return;
-  var keys = Object.keys(_pendingBracketUpdates);
-  if(!keys.length) return;
-  _isFlushing = true;
-  setSyncBadge("on");
-  var changedNames = [];
-  for(var i=0;i<keys.length;i++){
-    var id = keys[i];
-    var upd = _pendingBracketUpdates[id];
-    delete _pendingBracketUpdates[id];
-    try {
-      var { error } = await sb.from("matches").update(upd).eq("id", id);
-      if(error){ console.error("persist error", error); continue; }
-      var mm = DATA.matches.find(function(x){ return x.id === id; });
-      if(mm) changedNames.push(displayCode(mm));
-    } catch(e){ console.error("persist exception", e); }
-  }
-  _isFlushing = false;
-  setSyncBadge("off");
-  if(changedNames.length){
-    var now = Date.now();
-    if(now - _lastKoSyncToastTime > KO_SYNC_TOAST_DEBOUNCE){
-      toast("🔄 Đã tự ghi DB: " + changedNames.join(", "));
-      _lastKoSyncToastTime = now;
-    }
-  }
-  // Nếu còn pending (do flush mới), lên lịch lại
-  if(Object.keys(_pendingBracketUpdates).length) scheduleBracketFlush();
-}
-
-async function fullSyncKO(){
-  var snap = snapshotDbValues();
-  resolveKnockoutBracketPositions();
-  detectAndQueueBracketChanges(snap);
-  await flushBracketUpdates();
-  await tryAutoSyncKO();
-}
 
 function el(id) { return document.getElementById(id); }
 function esc(s) { return String(s==null?"":s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;"); }
@@ -755,8 +662,7 @@ async function selE(eid) {
       }
     });
     
-    // 🌟 Tự đồng bộ DB ngay khi load trang
-    await fullSyncKO();
+    resolveKnockoutBracketPositions();
     render();
     startRealtime();
   } catch(e) { console.error(e); }
@@ -781,10 +687,10 @@ function startRealtime() {
         }
         if (changed) {
           DATA.matches = m.data;
-          // 🌟 Realtime: resolve + persist DB + auto sync
-          await fullSyncKO();
+          resolveKnockoutBracketPositions();
           updateMatchRowsDOM();
           updateAllStandingsDOM();
+          await tryAutoSyncKO();
           if (currentRefMatchId) {
             var cm = DATA.matches.find(x => x.id === currentRefMatchId);
             if (cm) {
@@ -800,7 +706,7 @@ function startRealtime() {
         }
       }
     } catch(e) { console.warn("Realtime poll error:", e); }
-  }, 2000);
+  }, 3000);
 }
 function stopRealtime() {
   if (realtimeInterval) { clearInterval(realtimeInterval); realtimeInterval = null; }
@@ -1206,7 +1112,11 @@ function computeKOTeams() {
   if (numGroups === 2) {
     var pos1A = advancing[0].pos1, pos2A = advancing[0].pos2;
     var pos1B = advancing[1].pos1, pos2B = advancing[1].pos2;
+    
+    // 🌟 Marathon 2 bảng: Chung kết (Nhất A vs Nhất B)
     result.matches.push({round: 4, slot: 15, h: pos1A.teamId, a: pos1B.teamId, code: "CK", h_pos: "Nhất A", a_pos: "Nhất B"});
+    
+    // 🌟 Marathon 2 bảng: Tranh hạng 3 (Nhì A vs Nhì B)
     result.matches.push({round: 5, slot: 16, h: pos2A.teamId, a: pos2B.teamId, code: "3RD", h_pos: "Nhì A", a_pos: "Nhì B"});
     
   } else if (numGroups === 3) {
@@ -1243,6 +1153,7 @@ function computeKOTeams() {
     }
     
   } else {
+    // numGroups >= 4
     if (numGroups === 4 && DATA.koRule) {
       var rules = {
         1: [ { code: 'TK1', home: '1A', away: '2B' }, { code: 'TK2', home: '2A', away: '1B' }, { code: 'TK3', home: '1C', away: '2D' }, { code: 'TK4', home: '1D', away: '2C' } ],
@@ -1413,6 +1324,7 @@ async function tryAutoSyncKO() {
       toast("✅ Đã cập nhật: " + updatedMatches.join(", "));
       _lastKoSyncToastTime = now;
     }
+    resolveKnockoutBracketPositions();
     updateMatchRowsDOM();
   }
   return updated;
@@ -1667,8 +1579,7 @@ async function finishMatch() {
     el("ref-msg").style.color = "var(--li)";
     el("ref-msg").textContent = "✅ Trận đấu đã kết thúc!";
     updateAllStandingsDOM();
-    // 🌟 Tự đồng bộ DB ngay sau khi finish
-    await fullSyncKO();
+    await tryAutoSyncKO();
     setTimeout(function() { closeRefModal(); toast("🏁 Đã kết thúc trận đấu"); render(); }, 1000);
   } catch(e) {
     el("ref-msg").style.color = "var(--rd)";
@@ -1692,8 +1603,8 @@ async function resetMatchScore(matchId, event) {
     }
     
     updateAllStandingsDOM();
-    // 🌟 Tự đồng bộ DB ngay sau khi reset
-    await fullSyncKO();
+    resolveKnockoutBracketPositions();
+    await tryAutoSyncKO();
     
     var row = document.querySelector('[data-match-id="' + matchId + '"]');
     if (row) {
@@ -2178,7 +2089,6 @@ async function toggleManualKo(matchId, side, checked) {
       sel.classList.remove('manual-on');
     }
     
-    var snap = snapshotDbValues();
     resolveKnockoutBracketPositions();
     var m = DATA.matches.find(x => x.id === matchId);
     if (m) {
@@ -2213,9 +2123,6 @@ async function toggleManualKo(matchId, side, checked) {
     }
     toast("🔓 Đã trả về chế độ tự động");
     
-    // 🌟 Persist toàn bộ sau khi bỏ manual
-    detectAndQueueBracketChanges(snap);
-    await flushBracketUpdates();
     await tryAutoSyncKO();
   }
 }
@@ -2269,11 +2176,7 @@ async function onKoTeamChange(matchId, side, teamId) {
       }
     }
     
-    // 🌟 Persist các trận phía sau (BK/CK/3RD) theo đội vừa chọn
-    var snap = snapshotDbValues();
     resolveKnockoutBracketPositions();
-    detectAndQueueBracketChanges(snap);
-    await flushBracketUpdates();
     await tryAutoSyncKO();
     
     if (!teamId || teamId === '') {
@@ -2319,8 +2222,8 @@ async function upMatchScoreDirect(id, field, val) {
     }
     
     updateAllStandingsDOM();
-    // 🌟 Tự đồng bộ DB ngay khi nhập điểm (trận FIN)
-    await fullSyncKO();
+    resolveKnockoutBracketPositions();
+    await tryAutoSyncKO();
     updateMatchRowsDOM();
     toast("✅ Đã cập nhật tỷ số và kết thúc trận");
   } catch(e) {
@@ -2343,12 +2246,6 @@ window.addEventListener('storage', function(event) {
       toast("👋 Đã đồng bộ trạng thái đăng xuất từ tab khác");
     }
   }
-});
-
-/* 🌟 Tự đồng bộ khi tab được focus/visible (để bắt kịp thay đổi từ trang trọng tài) */
-window.addEventListener('focus', function(){ if(DATA.eid) fullSyncKO(); });
-document.addEventListener('visibilitychange', function(){
-  if(!document.hidden && DATA.eid) fullSyncKO();
 });
 
 (async function init() {
