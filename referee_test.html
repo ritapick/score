@@ -311,11 +311,15 @@ try { sb = window.supabase.createClient(CFG.URL, CFG.KEY); } catch (e) { console
 const LOCK_EXPIRY_MS = 30000;
 const LOCK_HEARTBEAT_MS = 10000;
 
+// ✅ Regex mã bảng mở rộng: nhận vị trí 1..9 (bao phủ bảng 5 đội)
+const BRACKET_POS_REGEX = /^([1-9])\s*([A-D])$/i;
+const BRACKET_CODE_REGEX = /^([1-9]\s*[A-D]|th[aă]ng|thua)/i;
+const ORPHAN_POS_REGEX = /^([1-9]\s*[A-D]|th[aă]ng|thua|miễn|bye|tbd)$/i;
+
 let CURRENT_USER = null;
 const DATA = {
   tournaments: [], events: [], matches: [], teams: [], players: [],
   groups: [], groupTeams: [], stages: [],
-  // Index maps O(1)
   matchMap: new Map(), teamMap: new Map(), playerMap: new Map(),
   groupMap: new Map(), stageMap: new Map()
 };
@@ -511,6 +515,7 @@ function isAllGroupsFinished(eventId) {
   return groupMatches.length > 0 && groupMatches.every((m) => m.match_status === "finished");
 }
 
+// ✅ FIX: Mở rộng regex từ [1234] → [1-9] để bao phủ bảng 5 đội
 function resolveTeamId(match, isHome) {
   if (!match) return null;
   if (match.group_id) return isHome ? match.home_team_id : match.away_team_id;
@@ -518,7 +523,7 @@ function resolveTeamId(match, isHome) {
   const posRef = isHome ? match.home_bracket_position : match.away_bracket_position;
   const posStr = posRef ? String(posRef).trim() : "";
 
-  const gm = posStr.match(/^([1234])\s*([A-D])$/i);
+  const gm = posStr.match(BRACKET_POS_REGEX);
   if (gm) {
     if (!isAllGroupsFinished(match.event_id)) return null;
     const gid = getGroupIdByCode(gm[2].toUpperCase(), match.event_id);
@@ -563,6 +568,7 @@ function getLoserOfMatch(m) {
   return null;
 }
 
+// ✅ FIX: Mở rộng regex từ [1234] → [1-9]
 function getDynamicTeamName(match, isHome) {
   if (!match) return "TBD";
   if (match.group_id) {
@@ -573,7 +579,7 @@ function getDynamicTeamName(match, isHome) {
   const posRef = isHome ? match.home_bracket_position : match.away_bracket_position;
   const posStr = posRef ? String(posRef).trim() : "";
 
-  const gm = posStr.match(/^([1234])\s*([A-D])$/i);
+  const gm = posStr.match(BRACKET_POS_REGEX);
   if (gm) {
     if (!isAllGroupsFinished(match.event_id)) return posStr;
     const gid = getGroupIdByCode(gm[2].toUpperCase(), match.event_id);
@@ -607,6 +613,7 @@ function autoSelectOtherPlayer(team, selectedSlot) {
   if (otherPlayer) otherSelect.value = otherPlayer.id;
 }
 
+// ✅ FIX: Mở rộng regex + thêm bước dọn team_id mồ côi
 async function syncBracketToDatabase(skipFetch = false) {
   if (isSyncingBracket || !sb) return;
   const eid = el("event-filter").value;
@@ -622,20 +629,22 @@ async function syncBracketToDatabase(skipFetch = false) {
     }
 
     const updates = [];
+
+    // Bước 1: Recompute team_id cho các ô có mã bracket_position hợp lệ
     for (const m of DATA.matches) {
       if (m.group_id || m.match_status === "finished" || m.match_status === "completed") continue;
       const patch = {};
       const homePos = String(m.home_bracket_position || "").trim();
       const awayPos = String(m.away_bracket_position || "").trim();
 
-      if (/^([1234]\s*[A-D]|th[aă]ng|thua)/i.test(homePos)) {
+      if (BRACKET_CODE_REGEX.test(homePos)) {
         const newHomeId = resolveTeamId(m, true);
         if (newHomeId && newHomeId !== m.home_team_id) {
           patch.home_team_id = newHomeId;
           m.home_team_id = newHomeId;
         }
       }
-      if (/^([1234]\s*[A-D]|th[aă]ng|thua)/i.test(awayPos)) {
+      if (BRACKET_CODE_REGEX.test(awayPos)) {
         const newAwayId = resolveTeamId(m, false);
         if (newAwayId && newAwayId !== m.away_team_id) {
           patch.away_team_id = newAwayId;
@@ -647,8 +656,30 @@ async function syncBracketToDatabase(skipFetch = false) {
       }
     }
 
+    // Bước 2: Dọn team_id mồ côi — ô có team_id nhưng bracket_position không nhận diện được
+    // (ví dụ: "5C" trước khi sửa regex, hoặc giá trị admin nhập tay sai)
+    for (const m of DATA.matches) {
+      if (m.group_id || m.match_status === "finished" || m.match_status === "completed") continue;
+      const homePos = String(m.home_bracket_position || "").trim();
+      const awayPos = String(m.away_bracket_position || "").trim();
+      const patch = {};
+      if (m.home_team_id && !ORPHAN_POS_REGEX.test(homePos) && homePos) {
+        patch.home_team_id = null;
+        m.home_team_id = null;
+      }
+      if (m.away_team_id && !ORPHAN_POS_REGEX.test(awayPos) && awayPos) {
+        patch.away_team_id = null;
+        m.away_team_id = null;
+      }
+      if (patch.home_team_id !== undefined || patch.away_team_id !== undefined) {
+        updates.push(sb.from("matches").update(patch).eq("id", m.id));
+      }
+    }
+
     if (updates.length > 0) {
+      console.log("[syncBracket] 🔄 Đang ghi " + updates.length + " cập nhật team_id vào DB");
       await Promise.all(updates);
+      console.log("[syncBracket] ✅ Đã ghi team_id vào DB");
     }
   } catch (e) {
     console.error("[syncBracket] Lỗi:", e);
@@ -955,7 +986,6 @@ async function openScoreModal(matchId) {
   if (!match) { toast("❌ Không tìm thấy trận", "error"); return; }
   if (isLockedByOther(match)) { toast("🔒 Trận này đang được trọng tài khác ghi điểm", "warn"); return; }
 
-  // Nếu đang giữ lock của trận khác, giải phóng trước khi mở trận mới
   if (currentMatchId && currentMatchId !== matchId) {
     stopLockHeartbeat();
     await releaseLock(currentMatchId);
@@ -1105,7 +1135,6 @@ async function changeScore(team, delta) {
   if (team === "home") h = Math.max(0, h + delta);
   else a = Math.max(0, a + delta);
 
-  // Optimistic update ngay trên UI
   currentMatchData.home_score = h;
   currentMatchData.away_score = a;
   currentMatchData.match_status = "live";
@@ -1269,7 +1298,7 @@ function rollDice() {
 }
 
 /* =====================================================================
-   REALTIME (1 CHANNEL DUY NHẤT)
+   REALTIME
    ===================================================================== */
 function startRealtime() {
   stopRealtime();
