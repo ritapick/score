@@ -451,7 +451,7 @@ function isMatchDisabled(match, liveTeams) {
 }
 
 /* =====================================================================
-   AUTO SYNC BRACKET + DYNAMIC RESOLUTION
+   AUTO SYNC BRACKET + DYNAMIC RESOLUTION (HỖ TRỢ 1A–4D VÀ 3-1, 3-2)
    ===================================================================== */
 function normalizeMatchStatus(match) {
   const s = match.match_status;
@@ -469,6 +469,28 @@ function getGroupIdByCode(code, eventId) {
     return st && st.event_id === eventId;
   });
   return g ? g.id : null;
+}
+
+function getBestThirdPlaceTeams(eventId) {
+  const eventGroups = DATA.groups.filter((g) => {
+    if (!g) return false;
+    if (!eventId) return true;
+    const st = DATA.stageMap.get(g.stage_id);
+    return st && st.event_id === eventId;
+  });
+
+  const thirds = [];
+  for (const g of eventGroups) {
+    const st = standings(g.id);
+    if (st.length >= 3) thirds.push(st[2]);
+  }
+
+  return thirds.sort((x, y) => {
+    if (y.w !== x.w) return y.w - x.w;          // 1. Số trận thắng (W)
+    const diff = (y.pf - y.pa) - (x.pf - x.pa);
+    if (diff !== 0) return diff;                // 2. Hiệu số (HS)
+    return y.pf - x.pf;                         // 3. Điểm ghi được (GF)
+  });
 }
 
 function parseBracketRef(posStr) {
@@ -518,6 +540,16 @@ function resolveTeamId(match, isHome) {
   const posRef = isHome ? match.home_bracket_position : match.away_bracket_position;
   const posStr = posRef ? String(posRef).trim() : "";
 
+  // Đội hạng 3 tốt nhất: 3-1, 3-2, ...
+  const bt = posStr.match(/^3[-\s]?(\d+)$/i);
+  if (bt) {
+    if (!isAllGroupsFinished(match.event_id)) return null;
+    const bestThirds = getBestThirdPlaceTeams(match.event_id);
+    const teamAtPos = bestThirds[parseInt(bt[1], 10) - 1];
+    return teamAtPos ? teamAtPos.id : null;
+  }
+
+  // Hạng cố định trong bảng: 1A, 2A, 1C, 2B, ...
   const gm = posStr.match(/^([1234])\s*([A-D])$/i);
   if (gm) {
     if (!isAllGroupsFinished(match.event_id)) return null;
@@ -573,6 +605,16 @@ function getDynamicTeamName(match, isHome) {
   const posRef = isHome ? match.home_bracket_position : match.away_bracket_position;
   const posStr = posRef ? String(posRef).trim() : "";
 
+  // Đội hạng 3 tốt nhất: 3-1, 3-2, ...
+  const bt = posStr.match(/^3[-\s]?(\d+)$/i);
+  if (bt) {
+    if (!isAllGroupsFinished(match.event_id)) return posStr;
+    const bestThirds = getBestThirdPlaceTeams(match.event_id);
+    const teamAtPos = bestThirds[parseInt(bt[1], 10) - 1];
+    return teamAtPos ? getMatchTeamName(teamAtPos.id, posStr) : posStr;
+  }
+
+  // Hạng cố định trong bảng: 1A, 2A, 1C, 2B, ...
   const gm = posStr.match(/^([1234])\s*([A-D])$/i);
   if (gm) {
     if (!isAllGroupsFinished(match.event_id)) return posStr;
@@ -621,6 +663,7 @@ async function syncBracketToDatabase(skipFetch = false) {
       DATA.matchMap = new Map(DATA.matches.map((m) => [m.id, m]));
     }
 
+    const BRACKET_RE = /^([1234]\s*[A-D]|3[-\s]?\d+|th[aă]ng|thua)/i;
     const updates = [];
     for (const m of DATA.matches) {
       if (m.group_id || m.match_status === "finished" || m.match_status === "completed") continue;
@@ -628,14 +671,14 @@ async function syncBracketToDatabase(skipFetch = false) {
       const homePos = String(m.home_bracket_position || "").trim();
       const awayPos = String(m.away_bracket_position || "").trim();
 
-      if (/^([1234]\s*[A-D]|th[aă]ng|thua)/i.test(homePos)) {
+      if (BRACKET_RE.test(homePos)) {
         const newHomeId = resolveTeamId(m, true);
         if (newHomeId && newHomeId !== m.home_team_id) {
           patch.home_team_id = newHomeId;
           m.home_team_id = newHomeId;
         }
       }
-      if (/^([1234]\s*[A-D]|th[aă]ng|thua)/i.test(awayPos)) {
+      if (BRACKET_RE.test(awayPos)) {
         const newAwayId = resolveTeamId(m, false);
         if (newAwayId && newAwayId !== m.away_team_id) {
           patch.away_team_id = newAwayId;
@@ -825,9 +868,9 @@ function standings(gid) {
     if (hs > as) h.w++; else if (as > hs) a.w++;
   }
   return Object.values(st).sort((x, y) => {
-    if (y.w !== x.w) return y.w - x.w;
+    if (y.w !== x.w) return y.w - x.w;          // 1. Số trận thắng (W)
     const diff = (y.pf - y.pa) - (x.pf - x.pa);
-    return diff !== 0 ? diff : y.pf - x.pf;
+    return diff !== 0 ? diff : y.pf - x.pf;     // 2. Hiệu số (HS) -> 3. GF
   });
 }
 
@@ -955,7 +998,6 @@ async function openScoreModal(matchId) {
   if (!match) { toast("❌ Không tìm thấy trận", "error"); return; }
   if (isLockedByOther(match)) { toast("🔒 Trận này đang được trọng tài khác ghi điểm", "warn"); return; }
 
-  // Nếu đang giữ lock của trận khác, giải phóng trước khi mở trận mới
   if (currentMatchId && currentMatchId !== matchId) {
     stopLockHeartbeat();
     await releaseLock(currentMatchId);
@@ -1105,7 +1147,6 @@ async function changeScore(team, delta) {
   if (team === "home") h = Math.max(0, h + delta);
   else a = Math.max(0, a + delta);
 
-  // Optimistic update ngay trên UI
   currentMatchData.home_score = h;
   currentMatchData.away_score = a;
   currentMatchData.match_status = "live";
